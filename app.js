@@ -52,19 +52,19 @@ function now_() {
   const p = data.picture, ago = d => ['היום', 'אתמול'][C.daysBetween(d, p.today)] ?? `ב-${date(d)}`, known = Object.keys(NAME).filter(k => p.accounts[k]), missing = Object.keys(NAME).filter(k => !p.accounts[k]);
   const both = x => `${money(x.amount, x.currency)}${x.currency === 'ILS' ? '' : `<small>${money(x.ils)}</small>`}`;
   const bill = x => `<li><span><bdi>${esc(x.name)}</bdi><small>${x.due ? date(x.due) : 'פעם בחודש'}${x.kind === 'card' ? ', לפי הקניות עד עכשיו' : x.kind === 'loan' ? `, נשארו ${money(x.left)}` : ''}</small></span>${x.amount === null ? '<span>עוד לא ידוע כמה</span>' : `<b>${both(x)}</b>`}</li>`;
-  const low = p.rest !== null && p.rest < 0, stale = p.receiptsAt && C.daysBetween(p.receiptsAt, p.today) > 1;
+  const low = p.rest !== null && p.rest < 0;
   main.innerHTML = `<div class="hero"><div class="wrap"><h1 tabindex="-1">המצב עכשיו</h1>
     <div class="sumup"><div class="left">${p.total === null ? '<p>כדי לראות כמה יש ביחד, כתבו לבוט את היתרה החסרה.</p>' : `<p>יש בבנק</p><strong>${money(p.total)}</strong><p>${money(thb(p.total), 'THB')}</p>`}</div></div>
     <div class="flow">${known.map(k => { const a = p.accounts[k]; return `<div class="tile"><span>${NAME[k]}</span><b>${money(a.amount, k === 'kplus' ? 'THB' : 'ILS')}</b><small>${k === 'kplus' ? money(a.ils) : money(thb(a.ils), 'THB')}</small><small>היתרה נכתבה ${ago(a.written)}</small></div>`; }).join('')}
       ${missing.map(k => `<div class="tile"><span>${NAME[k]}</span><small>עוד לא ידוע. כתבו לבוט: יתרה ${k === 'kplus' ? 'קסיקורן' : 'דיסקונט'} והסכום.</small></div>`).join('')}
       ${p.way ? `<p class="later">כולל ${money(p.way)} שבדרך לקסיקורן.</p>` : ''}<p class="later">היתרה שכתבתם לבוט, ועוד מה שנרשם מאז.</p></div></div></div>
+  ${data.issues?.length ? `<div class="wrap"><div class="rest low" role="note"><h2>שימו לב</h2>${data.issues.map(x => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
   <div class="wrap cols"><div>
     <section><h2>יורד עד ${date(p.until)}</h2>${p.soon.length ? `<ul class="list">${p.soon.map(bill).join('')}</ul>` : '<p class="empty">אין תשלומים ידועים בחודש הקרוב.</p>'}
     ${p.rest === null ? '' : `<div class="rest${low ? ' low' : ''}"><p>אחרי זה יישאר בדיסקונט</p><b>${money(p.rest)}</b><p>${low && p.overdraft ? (p.rest < -p.overdraft ? `זה מעבר למסגרת של ${money(p.overdraft)}. ` : `זה בתוך המסגרת של ${money(p.overdraft)}. `) : ''}${p.near ? `אם ייכנס כל מה שאמור להיכנס עד אז: ${money(p.rest + p.near)}.` : 'בלי הכנסות חדשות.'}</p></div>`}</section>
     ${p.later.length ? `<section><h2>בהמשך</h2><ul class="list">${p.later.map(bill).join('')}</ul></section>` : ''}
   </div><div>
-    <section><h2>אמור להיכנס</h2>${p.expected.length ? `<p class="sub">לפי מערכת המסמכים.</p><ul class="list">${p.expected.map(x => `<li><span>${x.invoice ? 'חשבונית פתוחה' : 'קבלה יצאה, הכסף עוד לא הגיע'}${x.due ? `<small class="${x.late ? 'old' : ''}">${x.late ? 'התאריך עבר: ' : 'עד '}${date(x.due)}</small>` : ''}</span><b>${both(x)}</b></li>`).join('')}</ul>` : '<p class="empty">אין חשבוניות פתוחות.</p>'}
-    ${stale ? `<p class="old">הקבלות לא התעדכנו מאז ${date(p.receiptsAt)}.</p>` : ''}</section>
+    <section><h2>אמור להיכנס</h2>${p.expected.length ? `<p class="sub">לפי מערכת המסמכים.</p><ul class="list">${p.expected.map(x => `<li><span>${x.invoice ? 'חשבונית פתוחה' : 'קבלה יצאה, הכסף עוד לא הגיע'}${x.due ? `<small class="${x.late ? 'old' : ''}">${x.late ? 'התאריך עבר: ' : 'עד '}${date(x.due)}</small>` : ''}</span><b>${both(x)}</b></li>`).join('')}</ul>` : '<p class="empty">אין חשבוניות פתוחות.</p>'}</section>
     <section class="exit"><h2>הכניסה למסך</h2><button class="more" id="out">יציאה מהמכשיר הזה</button> <button class="more" id="outall">יציאה מכל המכשירים שלי</button></section>
   </div></div>`;
 }
