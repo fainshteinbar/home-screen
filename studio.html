@@ -2,13 +2,13 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://kxdvrxzupmpjfpragxcj.supabase.co; media-src https://kxdvrxzupmpjfpragxcj.supabase.co; connect-src https://kxdvrxzupmpjfpragxcj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://use.typekit.net https://p.typekit.net; font-src 'self' https://use.typekit.net; img-src 'self' data: blob: https://kxdvrxzupmpjfpragxcj.supabase.co; media-src https://kxdvrxzupmpjfpragxcj.supabase.co; connect-src https://kxdvrxzupmpjfpragxcj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <title>הסטודיו</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f0e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07071c" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="הסטודיו">
@@ -17,7 +17,7 @@
 <link rel="apple-touch-icon" href="studio-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307071c'/%3E%3Cpath d='M11 9l12 7-12 7z' fill='%2300c2ff'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/noto-sans-hebrew-var-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/frank-ruhl-medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://use.typekit.net" crossorigin>
 <link rel="modulepreload" href="source.js">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
@@ -37,13 +37,15 @@
   </div>
 </form>
 <nav id="tabs" aria-label="ראשי" hidden>
+  <a class="tab dk" href="#new"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.500V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5.500M17.500 3.500l3 3L12 15l-3.500.5.5-3.500z"/></svg></span>שיחה חדשה</a>
   <a class="tab" href="#"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.500a.5.500 0 0 1-.5.500H15v-6H9v6H4.500a.5.500 0 0 1-.5-.5z"/></svg><b hidden></b></span>בית</a>
-  <a class="tab" href="#chats"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.500 7.500 0 0 1-11 6.600L4 20l1.400-4.600A7.500 7.500 0 1 1 20 12z"/></svg><b hidden></b></span>שיחות</a>
+  <a class="tab" href="#chats"><span class="i"><svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.500 7.500 0 0 1-11 6.600L4 20l1.400-4.600A7.500 7.500 0 1 1 20 12z"/></svg><svg class="dk" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"/></svg><b hidden></b></span><span class="fo">שיחות</span><span class="dk">חיפוש</span></a>
   <a class="tab" href="#leads"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="8.5" r="3.5"/><path d="M3 19.500c.6-3.600 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500M16.500 5.500a3.200 3.200 0 0 1 0 6M18 14.500c1.700.8 2.700 2.500 3 5"/></svg><b hidden></b></span>לידים</a>
   <div id="side"></div>
 </nav>
 <i id="probe" aria-hidden="true"></i>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="drop" aria-hidden="true"><p><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>לשחרר כאן כדי לצרף<small>תמונה, PDF, הקלטה או סרטון</small></p></div>
 <div class="toast" id="toast" role="status"></div>
 <noscript><p class="wait">המסך צריך JavaScript.</p></noscript>
 <script type="module" src="studio.js"></script>
