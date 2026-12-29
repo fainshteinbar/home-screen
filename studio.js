@@ -24,6 +24,16 @@ const price = (x, name) => `<article class="ask"><div><h3>${esc(name && !x.title
 const says = v => `${v.summary ? `<p class="text">${esc(v.summary)}</p>` : ''}${v.verdict ? `<p class="text"><b>הדעה שלי:</b> ${esc(v.verdict)}</p>` : ''}${/^https:\/\//.test(v.link ?? '') ? `<a class="link" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">לפתיחת הקישור<span class="sr"> בחלון חדש</span></a>` : ''}`;
 
 const talks = t => `<h2>עובד עכשיו על מה שביקשת</h2><ul class="says">${t.map(x => `<li><p>${esc(x.text)}</p></li>`).join('')}</ul>`;
+// The projects: a search over name, client and what happens now, and four groups by what he has to do with them.
+const plainWords = s => String(s ?? '').toLowerCase().replace(/["'׳״.,\-־]/g, '').replace(/\s+/g, ' '), opened = new Set(['work']);
+const GROUPS = [['work', 'בעבודה', p => p.state !== 'paused' && !['price', 'delivery'].includes(p.stage)], ['price', 'הצעות מחיר', p => p.state !== 'paused' && p.stage === 'price'], ['delivery', 'נמסרו או הוגשו', p => p.state !== 'paused' && p.stage === 'delivery'], ['paused', 'עצורים', p => p.state === 'paused']];
+const filmRow = p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}${stageLine(p)}<small><span data-now="${p.id}">${esc(p.now)}</span>${p.due ? `. ${esc(p.due)}` : ''}</small></a></li>`;
+function filmRows() { const words = plainWords(drafts.get('find')).split(' ').filter(Boolean), all = data.projects;
+  if (words.length) { const hit = all.filter(p => { const t = plainWords(`${p.name} ${p.client ?? ''} ${p.now} ${data.stages[p.stage]}`); return words.every(w => t.includes(w)); }); return hit.length ? `<p class="dim" role="status">${hit.length === 1 ? 'נמצא אחד' : `נמצאו ${hit.length}`}</p><ul class="films">${hit.map(filmRow).join('')}</ul>` : '<p class="dim" role="status">לא מצאתי. אפשר לחפש לפי שם הפרויקט, הלקוח או השלב.</p>'; }
+  if (all.length < 7) return `<ul class="films">${all.map(filmRow).join('')}</ul>`;
+  return GROUPS.map(([key, title, is]) => { const g = all.filter(is); return g.length ? `<details data-group="${key}"${opened.has(key) ? ' open' : ''}><summary>${title} (${g.length})</summary><ul class="films">${g.map(filmRow).join('')}</ul></details>` : ''; }).join(''); }
+const filmList = () => `<h2>הפרויקטים<small>${data.projects.length} פתוחים</small></h2>${data.projects.length > 6 ? `<label for="find">חיפוש פרויקט<input id="find" type="search" autocomplete="off" enterkeyhint="search" placeholder="שם, לקוח או שלב" value="${esc(drafts.get('find') ?? '')}"></label>` : ''}<div id="found">${filmRows()}</div>`;
+document.addEventListener('toggle', e => { const g = e.target.dataset?.group; if (g) opened[e.target.open ? 'add' : 'delete'](g); }, true);
 function home() {
   const waits = data.decisions.map(d => ({ d, v: data.versions.find(v => v.id === d.version), p: film(d.project) })).filter(x => x.v && x.p), stuck = data.projects.filter(p => p.passed || (p.state === 'active' && (p.stuck || p.over))), rows = data.projects, prices = data.prices.filter(x => film(x.project)), count = waits.length + prices.length;
   document.title = count ? `(${count}) הסטודיו` : 'הסטודיו';
@@ -34,7 +44,7 @@ function home() {
         <div><h3>${esc(p.name)}: ${esc(v.item)}</h3>${says(v)}${watch ? `<p class="q">${esc(d.question.split('\n')[0])}</p><div class="acts"><a class="btn main" href="#p${p.id}" data-version="${v.id}">${isFilm(v) ? 'לצפות ולענות' : isSound(v) ? 'להקשיב ולענות' : 'לראות ולענות'}</a></div>`
           : `${answers(d)}<a class="btn" href="#p${p.id}" data-version="${v.id}" data-note="1">לכתוב הערה</a></div>`}</div></article>`; }).join('')}</div>` : `<p class="dim">${rows.length ? 'כשתהיה החלטה היא תופיע כאן, וגם תגיע אליך בוואטסאפ.' : 'אין עדיין פרויקטים. אפשר לפתוח אחד כאן למטה, או בוואטסאפ.'}</p>`}</section>
     ${stuck.length ? `<section class="wide"><h2>דורש תשומת לב</h2><ul class="films">${stuck.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}<small class="hot">${esc(p.passed ? `עבר את התקרה${p.state === 'paused' ? ' ונעצר' : ''}: ${p.money}` : p.stuck ? p.trouble : `קרוב לתקרה: ${p.money}`)}</small></a></li>`).join('')}</ul></section>` : ''}
-    ${rows.length ? `<section><h2>הפרויקטים</h2><ul class="films">${rows.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}${stageLine(p)}<small><span data-now="${p.id}">${esc(p.now)}</span>${p.due ? `. ${esc(p.due)}` : ''}</small></a></li>`).join('')}</ul></section>` : ''}
+    ${rows.length ? `<section id="films">${filmList()}</section>` : ''}
     ${leadCard()}
     ${bell()}
     <section id="talks"${data.talks.length ? '' : ' hidden'}>${talks(data.talks)}</section>
@@ -61,14 +71,16 @@ const up = () => worker ??= (async () => {
   for (let i = 0; i < 3; i++) { const r = await within(navigator.serviceWorker.register('sw.js'), 8000); for (let t = 0; t < 40 && !r.active; t++) await wait(100); if (r.active) return r; await within(r.unregister(), 3000).catch(() => {}); }
   throw Object.assign(new Error(), { name: 'NeverActive' });
 })().catch(e => { worker = null; throw e; });
-async function look() { if (!canRing()) return; try { const r = await up(); ringing = await r.pushManager.getSubscription(); drawBell(); } catch { /* the page works without it */ } }
+let asking = false; const ids = s => { const j = s.toJSON(); return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }; }; // on = the server knows this phone, not only the phone itself
+async function look() { if (!canRing()) return; try { const r = await up(); const s = await r.pushManager.getSubscription();
+  if (s && Notification.permission === 'granted' && !asking) { asking = true; try { const a = await S.load('studio-page', { do: 'push_here', ...ids(s) }); ringing = a.saved ? s : null; if (a.said) tell(a.said); } finally { asking = false; } } drawBell(); } catch { /* the page works without it */ } }
 async function ring(on) {
   if (!on) { const s = ringing; if (!s) return; await act({ do: 'push_off', endpoint: s.endpoint }); await s.unsubscribe().catch(() => {}); ringing = null; return drawBell(); }
   if (await Notification.requestPermission() !== 'granted') { tell('בלי אישור בטלפון אין התראות.'); return drawBell(); } // asked first, while the press still counts
   tell('מפעיל, זה לוקח כמה שניות…', null, true);
   let s, step = 'worker'; try { const r = await up(); step = 'subscribe'; s = await within(r.pushManager.getSubscription(), 5000) ?? await within(r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(data.push) }), 20000); }
   catch (e) { S.load('studio-page', { do: 'push_stuck', step, why: e.name }).catch(() => {}); return tell('הטלפון לא הפעיל את ההתראות. סגור את האפליקציה לגמרי, פתח אותה ונסה שוב.'); }
-  const k = s.toJSON().keys, url = s.toJSON().endpoint; if (await act({ do: 'push_on', endpoint: url, p256dh: k.p256dh, auth: k.auth })) ringing = s; else await s.unsubscribe().catch(() => {}); drawBell();
+  if (await act({ do: 'push_on', ...ids(s) })) ringing = s; else await s.unsubscribe().catch(() => {}); drawBell();
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (/^#(?:p\d+|leads)?$/.test(e.data?.go ?? '')) { location.hash = e.data.go; if (data) refresh(true).catch(() => {}); } });
 
@@ -192,7 +204,7 @@ async function act(body, form) {
 function still() { calm = Date.now() + 1500; main.classList.add('calm'); setTimeout(() => { if (Date.now() >= calm - 20) main.classList.remove('calm'); }, 1500); }
 function show(focus) { const id = where(), y = scrollY; id ? page(id) : onLeads() ? leadsPage() : home(); still(); if (onLeads()) loadLeads(); if (id && film(id)) loadTalk(id); if (focus) { scrollTo(0, 0); $('h1')?.focus({ preventScroll: true }); } else scrollTo(0, y); }
 async function refresh(force) {
-  const play = $('#play'), typing = $('#note') || document.activeElement?.closest?.('form'); if (!force && (typing || (play && !play.paused))) return; // never pull the page from under him
+  const play = $('#play'), typing = $('#note') || document.activeElement?.id === 'find' || document.activeElement?.closest?.('form'); if (!force && (typing || (play && !play.paused))) return; // never pull the page from under him
   const at = play?.currentTime ?? 0, src = play?.id && picked; data = await S.load('studio-page'); loadedAt = Date.now(); show();
   if (at && $('#play') && src === picked) seekTo($('#play'), at);
 }
@@ -247,7 +259,7 @@ addEventListener('submit', async e => {
     wait(true); drafts.set('new', what.value); drafts.set('name', name.value); const ok = await act(to ? { do: 'task', project: Number(to), text: what.value } : { do: 'new', name: name.value, text: what.value }, err); if (ok) { drafts.delete('new'); drafts.delete('name'); if ($('#what')) { $('#what').value = ''; $('#name').value = ''; } } else wait(false); }
 });
 addEventListener('change', e => { if (e.target.id !== 'to') return; const task = !!e.target.value; $('#namebox').hidden = task; $('#whatlabel').textContent = task ? 'מה לעשות' : 'מה הלקוח ביקש'; $('#new .btn').textContent = task ? 'להוסיף משימה' : 'לפתוח'; });
-addEventListener('input', e => { if (['who', 'they'].includes(e.target.id)) drafts.set(e.target.id, e.target.value); if (e.target.id === 'msg') drafts.set(`c${e.target.closest('form').dataset.project}`, e.target.value); if (e.target.id === 'what') drafts.set('new', e.target.value); if (e.target.id === 'name') drafts.set('name', e.target.value); });
+addEventListener('input', e => { if (e.target.id === 'find') { drafts.set('find', e.target.value); $('#found').innerHTML = filmRows(); return; } if (['who', 'they'].includes(e.target.id)) drafts.set(e.target.id, e.target.value); if (e.target.id === 'msg') drafts.set(`c${e.target.closest('form').dataset.project}`, e.target.value); if (e.target.id === 'what') drafts.set('new', e.target.value); if (e.target.id === 'name') drafts.set('name', e.target.value); });
 addEventListener('click', async e => {
   const a = e.target.closest('a[data-version]'); if (a) { picked = Number(a.dataset.version); if (a.dataset.note) addEventListener('hashchange', () => write(), { once: true }); return; }
   const bl = e.target.closest('[data-bell]'); if (bl) { if (bl.getAttribute('aria-disabled') === 'true') return; bl.setAttribute('aria-disabled', 'true'); await ring(bl.dataset.bell === 'on'); bl.removeAttribute('aria-disabled'); return; }

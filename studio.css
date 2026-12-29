@@ -65,7 +65,7 @@ details summary{min-block-size:48px;display:flex;align-items:center;gap:8px;curs
 .talk li.bar{background:var(--soft);border-color:transparent;margin-inline:28px 0}.talk li.step,.talk li.mac,.talk li.web{background:none;border:0;border-inline-start:3px solid var(--in);border-radius:0;padding-block:2px}
 .talk li p{white-space:pre-line;overflow-wrap:anywhere}.talk li small,.talk .found{color:var(--ink2);font-size:.95rem}
 .lead{display:grid;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
-.lead h3 small,.leads h2 small{display:block;font-weight:400;color:var(--ink2);font-size:.95rem;margin-block-start:2px}
+.lead h3 small,.leads h2 small,#films h2 small{display:block;font-weight:400;color:var(--ink2);font-size:.95rem;margin-block-start:2px}
 .words{white-space:pre-line;overflow-wrap:anywhere;background:var(--soft);border-radius:14px;padding:12px 14px}.words.them{background:none;border-inline-start:3px solid var(--in);border-radius:0;padding-block:2px}
 .about{display:grid;gap:8px;padding-block:4px 12px}.about li{overflow-wrap:anywhere}.lead .link,.about .link{min-block-size:32px}
 .lead .btn.main{flex:1 1 100%}input[type=file]{font:inherit;font-size:.95rem;max-inline-size:100%;padding-block:10px}
