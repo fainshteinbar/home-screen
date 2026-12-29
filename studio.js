@@ -61,7 +61,7 @@ let gone, toldAt = 0; const tell = (text, undo, stay) => { clearTimeout(gone); t
   toast.innerHTML = text ? `<p>${esc(text)}</p>${undo?.lead ? `<button class="link" data-back="${undo.lead}" data-was="${undo.was ?? ''}" data-value="${undo.value}">לבטל</button>` : undo ? `<button class="link" data-do="undo" data-id="${esc(undo)}">לבטל</button>` : ''}` : ''; if (!stay) gone = setTimeout(() => { toast.innerHTML = ''; }, undo ? 10000 : text.length > 60 ? 7000 : 3500); };
 const NET = 'אין חיבור לשרת. בדוק את האינטרנט ונסה שוב.', CHANGED = 'זה כבר השתנה. הנה המצב העדכני.';
 const fail = e => { if (e instanceof S.SignedOut) { login('צריך להיכנס שוב. מה שכתבת נשמר כאן.'); return true; } if (e instanceof S.NotHere) { closed(); return true; } return false; };
-const openSheet = (title, html) => { if (sheet.contains(toast)) document.body.append(toast); sheet.innerHTML = `<header><h2 id="sheet-title">${esc(title)}</h2><button class="x" data-close aria-label="סגירה">${icon('M6 6l12 12M18 6L6 18')}</button></header>${html}`; if (!sheet.open) sheet.showModal(); };
+const openSheet = (title, html) => { if (sheet.contains(toast)) document.body.append(toast); sheet.innerHTML = `<header><h2 id="sheet-title" tabindex="-1">${esc(title)}</h2><button class="x" data-close aria-label="סגירה">${icon('M6 6l12 12M18 6L6 18')}</button></header>${html}`; if (!sheet.open) { sheet.showModal(); $('#sheet-title').focus({ preventScroll: true }); } };
 sheet.addEventListener('close', () => { if (sheet.contains(toast)) document.body.append(toast); for (const m of sheet.querySelectorAll('video,audio')) m.pause(); });
 sheet.addEventListener('click', e => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.close(); });
 
@@ -351,6 +351,8 @@ msg.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !
 // Files come in by the plus, by dragging them anywhere into the window, or by pasting a picture.
 // A file starts its way up the moment he picks it, so by the time he finished writing it is usually there.
 const attach = all => { const bad = all.find(tooBig), good = all.filter(f => !tooBig(f)), over = bring.length + good.length > 6; { const room = good.slice(0, 6 - bring.length).map(b => ({ id: crypto.randomUUID(), name: b.name || 'תמונה', type: b.type, size: b.size, blob: b })); bring = [...bring, ...room]; for (const f of room) lift(f); } chips(); grow(); if (bad) tell(tooBig(bad)); else if (over) tell('אפשר עד 6 קבצים בהודעה אחת. צירפתי את הראשונים.'); };
+// The keyboard stays while the phone's menu opens. A press that moved the focus closed the keyboard, and the menu was left hanging in the middle of the page.
+$('#plus').addEventListener('mousedown', e => e.preventDefault()); $('#plus').addEventListener('click', () => $('#bring').click());
 $('#bring').addEventListener('change', e => { attach([...e.target.files]); e.target.value = ''; });
 const dragsFile = e => [...e.dataTransfer?.types ?? []].includes('Files'), canDrop = () => Boolean(data) && !dock.hidden && !sheet.open, dropping = on => document.body.classList.toggle('dropping', on); let leaving;
 for (const n of ['dragenter', 'dragover']) addEventListener(n, e => { if (!dragsFile(e)) return; e.preventDefault(); const ok = canDrop(); e.dataTransfer.dropEffect = ok ? 'copy' : 'none'; dropping(ok); clearTimeout(leaving); leaving = setTimeout(() => dropping(false), 400); }); // a file that is let go elsewhere must never replace the page

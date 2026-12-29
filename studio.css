@@ -7,7 +7,7 @@ html{background:var(--bg);overflow:hidden}
 .studio{position:relative;block-size:var(--h,100dvh);min-block-size:0;overflow:clip;display:grid;grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);-webkit-tap-highlight-color:transparent;font-size:1rem}
 .studio [hidden]{display:none!important}
 /* A solid strip behind the clock. Without it an iPhone blurs whatever is near the top, the page's title too. */
-#probe{position:fixed;inset-block-start:0;inset-inline:0;block-size:env(safe-area-inset-top);background:var(--bg);z-index:11;pointer-events:none}.app #bar{padding-block-start:calc(16px + env(safe-area-inset-top))}
+#probe{position:fixed;inset-block-start:0;inset-inline:0;block-size:env(safe-area-inset-top);background:var(--bg);z-index:11}.app #bar{padding-block-start:calc(28px + env(safe-area-inset-top))}
 .ic,.icon svg,nav svg{inline-size:23px;block-size:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}.dots{stroke-width:3!important}
 .icon{position:relative;inline-size:44px;block-size:44px;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--ink2);cursor:pointer}
 #bar{position:sticky;inset-block-start:0;z-index:10;background:var(--bg);display:flex;align-items:center;gap:4px;padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));min-block-size:60px}
@@ -113,3 +113,5 @@ nav .i,nav a{position:relative}nav .i{display:grid}.i>b{position:absolute;inset-
 .bell i{position:absolute;inset-block-start:10px;inset-inline-start:11px;inline-size:9px;block-size:9px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--bg)}.bell i[hidden]{display:none}nav .i>b:not([hidden]){min-inline-size:9px;inline-size:9px;block-size:9px;padding:0;border-radius:50%;inset-block-start:-2px;inset-inline-start:-3px}
 
 #sheet .rows a>img{inline-size:48px;block-size:48px;object-fit:cover;border-radius:10px;flex:none;margin:0}
+
+#sheet h2:focus{outline:0}#sheet .x:focus-visible{outline-offset:-5px;border-radius:50%}
