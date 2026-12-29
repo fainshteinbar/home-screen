@@ -1,0 +1,37 @@
+# Lives in the public screen repository, where runs are free; publish-screen.sh puts it there. It holds only addresses that the page itself shows.
+# Once an hour somebody outside asks the system if it is alive. When it is not, this run fails and GitHub writes to the owner by mail.
+# One letter for each trouble: a small saved file remembers that he was told, until all is well again.
+name: המערכת של הבית והסטודיו
+on:
+  schedule: [{ cron: '17 * * * *' }]
+  workflow_dispatch: { inputs: { drill: { type: boolean, default: false, description: תרגיל } } }
+permissions: {}
+concurrency: alive
+jobs:
+  alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { DRILL: '${{ inputs.drill }}' }
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: state, key: 'state-${{ github.run_id }}', restore-keys: state- }
+      - name: האם המערכת עונה
+        id: ask
+        run: |
+          why=''
+          for i in 1 2 3; do
+            [ "$DRILL" = true ] && { why=drill; break; }
+            code=$(curl -s -m 25 -o body -w '%{http_code}' https://kxdvrxzupmpjfpragxcj.supabase.co/functions/v1/bot/alive || true)
+            page=$(curl -s -m 25 -o /dev/null -w '%{http_code}' https://home.bfainstudio.com/studio.html || true)
+            why=''; [ "$code" = 200 ] || why="server $code $(head -c 20 body 2>/dev/null | tr -cd 'a-z')"; [ "$page" = 200 ] || why="$why page $page"
+            [ -z "$why" ] && break; [ $i = 3 ] || sleep 30
+          done
+          was=$(cat state 2>/dev/null || echo up)
+          keep() { [ "$DRILL" = true ] || [ "$was" = "$1" ] || { echo "$1" > state; echo changed=1 >> "$GITHUB_OUTPUT"; }; }
+          if [ -z "$why" ]; then echo ok; keep up; exit 0; fi
+          echo "$why"; keep down; [ "$was" = down ] && { echo 'already told'; exit 0; }
+          echo "::error title=המערכת לא עונה::$why. אפשר לכתוב לקלוד קוד: המערכת לא עונה, תבדוק."
+          exit 1
+      - if: always() && steps.ask.outputs.changed
+        uses: actions/cache/save@v4
+        with: { path: state, key: 'state-${{ github.run_id }}' }
