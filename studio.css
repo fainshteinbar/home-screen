@@ -62,5 +62,5 @@ details summary{min-block-size:48px;display:flex;align-items:center;gap:8px;curs
 .calm [data-do=make],.calm [data-do=answer]{opacity:.55;pointer-events:none}
 .talk form{display:grid;gap:12px;background:var(--soft);border-radius:18px;padding:18px}
 .talk ul{display:grid;gap:12px;padding-block:6px 14px}.talk li{display:grid;gap:4px;padding:12px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);margin-inline-end:28px}
-.talk li.bar{background:var(--soft);border-color:transparent;margin-inline:28px 0}.talk li.step,.talk li.mac{background:none;border:0;border-inline-start:3px solid var(--in);border-radius:0;padding-block:2px}
+.talk li.bar{background:var(--soft);border-color:transparent;margin-inline:28px 0}.talk li.step,.talk li.mac,.talk li.web{background:none;border:0;border-inline-start:3px solid var(--in);border-radius:0;padding-block:2px}
 .talk li p{white-space:pre-line;overflow-wrap:anywhere}.talk li small,.talk .found{color:var(--ink2);font-size:.95rem}

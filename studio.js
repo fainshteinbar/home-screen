@@ -48,7 +48,7 @@ const noteRow = (n, v) => `<li>${n.at_ms !== null ? (n.version === v?.id && (isF
 const writeButton = v => `<button class="btn" data-do="write">${v.url && (isFilm(v) || isSound(v)) ? 'הערה כאן' : 'לכתוב הערה'}</button>`;
 const seekTo = (play, s) => { const go = () => { play.currentTime = s; }; if (play.readyState) go(); else play.addEventListener('loadedmetadata', go, { once: true }); }; // Safari forgets a second that is set too early
 // The talk of a project comes by itself, apart from the page, and keeps growing while he reads or writes.
-const threads = new Map(), WHO = { bar: 'אתה', claude: 'Claude', step: 'Claude עובד', mac: 'Claude Code' };
+const threads = new Map(), WHO = { bar: 'אתה', claude: 'Claude', step: 'Claude עובד', mac: 'Claude Code', web: 'Claude Web' };
 const clock = at => { const d = new Date(at), t = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : `${d.getDate()}.${d.getMonth() + 1}, ${t}`; };
 const row = x => `<li class="${x.who}"><small>${WHO[x.who]} · ${clock(x.at)}</small><p>${esc(x.text)}</p>${x.detail ? `<p class="found">${esc(x.detail)}</p>` : ''}</li>`;
 const talkRows = id => { const t = threads.get(id); if (!t) return '<p class="dim">טוען את השיחה…</p>'; if (!t.length) return '<p class="dim">עוד לא נכתב כאן כלום.</p>'; const old = t.slice(0, -12);
