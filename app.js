@@ -287,7 +287,7 @@ async function start(focus) {
     main.innerHTML = '<div class="wait" role="alert"><h1 class="sr">הכלכלה שלנו</h1><p>לא הצלחתי לטעון את הנתונים. בדקו את החיבור לאינטרנט.</p><button class="more" id="retry">ניסיון נוסף</button></div>';
     $('#retry').onclick = () => { main.innerHTML = '<p class="wait" role="status">טוען את הנתונים</p>'; start(true); }; return;
   }
-  loadedAt = Date.now(); month = now(); filter = CLEAR(); shown = 60; $('#demo').hidden = !S.demo; $('nav').hidden = false;
+  loadedAt = Date.now(); month = now(); filter = CLEAR(); shown = 60; $('#demo').hidden = !S.demo; $('nav').hidden = false; $('#tostudio').hidden = !data.studio;
   const v = location.hash.slice(1); view = v in VIEWS ? v : 'now';
   render(focus); keep();
 }

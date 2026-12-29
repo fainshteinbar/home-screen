@@ -5,10 +5,12 @@ let mem = null; // used when the browser blocks storage
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return mem; } };
 const write = s => { mem = s; try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* this visit only */ } };
 const keep = r => write({ access: r.access_token, refresh: r.refresh_token, until: Date.now() + r.expires_in * 1000 });
-const auth = (path, body, token) => fetch(`${SERVER}/auth/v1/${path}`, { method: 'POST', cache: 'no-store', credentials: 'omit',
+const LIMIT = () => AbortSignal.timeout?.(20000); // a server that never answers must not hold the page
+const auth = (path, body, token) => fetch(`${SERVER}/auth/v1/${path}`, { method: 'POST', cache: 'no-store', credentials: 'omit', signal: LIMIT(),
   headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
 
 export class SignedOut extends Error {}
+export class NotHere extends Error {}
 export const demo = false;
 export const signedIn = () => !!read()?.refresh;
 // The code is the member's number followed by the 8 digits Supabase made.
@@ -34,12 +36,13 @@ async function token(force) {
   };
   return navigator.locks ? navigator.locks.request(KEY, work) : work();
 }
-export async function load() {
-  const ask = async t => fetch(`${SERVER}/functions/v1/bot/screen`, { headers: { Authorization: `Bearer ${t}` }, cache: 'no-store', credentials: 'omit' });
+export async function load(path = 'screen', body) {
+  const ask = async t => fetch(`${SERVER}/functions/v1/bot/${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${t}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', credentials: 'omit', signal: LIMIT() });
   let r = await ask(await token());
   if (r.status === 401) r = await ask(await token(true));
+  if (r.status === 403 && path !== 'screen') throw new NotHere(); // signed in, but not to the studio
   if (r.status === 401 || r.status === 403) { write(null); throw new SignedOut(); }
-  if (!r.ok) throw new Error('server');
+  if (!r.ok) throw new Error(r.status === 400 ? 'bad' : 'server');
   return r.json();
 }
 // everywhere: also ends the session on every other device of this member.
