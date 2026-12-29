@@ -36,6 +36,7 @@ function home() {
     ${stuck.length ? `<section class="wide"><h2>דורש תשומת לב</h2><ul class="films">${stuck.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}<small class="hot">${esc(p.passed ? `עבר את התקרה${p.state === 'paused' ? ' ונעצר' : ''}: ${p.money}` : p.stuck ? p.trouble : `קרוב לתקרה: ${p.money}`)}</small></a></li>`).join('')}</ul></section>` : ''}
     ${rows.length ? `<section><h2>הפרויקטים</h2><ul class="films">${rows.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}${stageLine(p)}<small><span data-now="${p.id}">${esc(p.now)}</span>${p.due ? `. ${esc(p.due)}` : ''}</small></a></li>`).join('')}</ul></section>` : ''}
     ${leadCard()}
+    ${bell()}
     <section id="talks"${data.talks.length ? '' : ' hidden'}>${talks(data.talks)}</section>
     <section><h2>משהו חדש</h2><form class="new" id="new" novalidate>
       <label for="to">איפה<select id="to"><option value="">פרויקט חדש</option>${rows.map(p => `<option value="${p.id}">משימה: ${esc(p.name)}</option>`).join('')}</select></label>
@@ -43,6 +44,24 @@ function home() {
       <label for="what"><span id="whatlabel">מה הלקוח ביקש</span><textarea id="what" maxlength="4000">${esc(drafts.get('new') ?? '')}</textarea></label>
       <p class="err" role="alert"></p><button class="btn main">לפתוח</button></form></section></div>`;
 }
+
+// Notifications. On an iPhone they exist only in the app that was added to the home screen, so outside it the page says how.
+const APP = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, PHONE = /iPhone|iPad/.test(navigator.userAgent); let ringing = null;
+const canRing = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function bell() { if (!data.push || S.demo) return ''; const box = x => `<section id="bell"><h2>התראות</h2>${x}</section>`;
+  if (PHONE && !APP) return box('<p>כדי לקבל התראות מוסיפים את הסטודיו למסך הבית: כפתור השיתוף ב-Safari, ואז "הוספה למסך הבית". פותחים משם, ולוחצים כאן על הפעלה.</p>');
+  if (!canRing()) return ''; if (Notification.permission === 'denied') return box('<p>ההתראות חסומות בהגדרות הטלפון, תחת הסטודיו.</p>');
+  return box(ringing ? '<p class="dim">פועלות במכשיר הזה.</p><button class="link" data-bell="off">לכבות</button>' : '<p>אקפיץ לך כשמשהו מחכה להחלטה שלך, כשסיימתי או נתקעתי, וכשליד ענה.</p><button class="btn main" data-bell="on">להפעיל התראות</button>'); }
+const drawBell = () => { const b = $('#bell'); if (b) b.outerHTML = bell(); };
+const keyOf = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function look() { if (!canRing()) return; try { const r = await navigator.serviceWorker.register('sw.js'); ringing = await r.pushManager.getSubscription(); drawBell(); } catch { /* the page works without it */ } }
+async function ring(on) {
+  if (!on) { const s = ringing; if (!s) return; await act({ do: 'push_off', endpoint: s.endpoint }); await s.unsubscribe().catch(() => {}); ringing = null; return drawBell(); }
+  if (await Notification.requestPermission() !== 'granted') { tell('בלי אישור בטלפון אין התראות.'); return drawBell(); } // asked first, while the press still counts
+  let s; try { const r = await navigator.serviceWorker.ready; s = await r.pushManager.getSubscription() ?? await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(data.push) }); } catch { return tell('הטלפון לא הצליח להפעיל התראות. נסה שוב.'); }
+  const k = s.toJSON().keys, url = s.toJSON().endpoint; if (await act({ do: 'push_on', endpoint: url, p256dh: k.p256dh, auth: k.auth })) ringing = s; else await s.unsubscribe().catch(() => {}); drawBell();
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (/^#(?:p\d+|leads)?$/.test(e.data?.go ?? '')) { location.hash = e.data.go; if (data) refresh(true).catch(() => {}); } });
 
 // Leads. Only as many cards as he may send now. He writes from his own phone; the page only opens the chat with the words ready.
 let line = null;
@@ -190,7 +209,7 @@ function login(note = '') {
 }
 async function start() {
   if (!S.signedIn()) return login();
-  try { data = await S.load('studio-page'); loadedAt = Date.now(); $('#demo').hidden = !S.demo; show(true); }
+  try { data = await S.load('studio-page'); loadedAt = Date.now(); $('#demo').hidden = !S.demo; show(true); look(); }
   catch (e) { if (!fail(e)) main.innerHTML = '<div class="wait"><p>הסטודיו לא נטען. בדוק את האינטרנט ונסה שוב.</p><button class="btn" data-do="again">לנסות שוב</button></div>'; }
 }
 
@@ -222,6 +241,7 @@ addEventListener('change', e => { if (e.target.id !== 'to') return; const task =
 addEventListener('input', e => { if (['who', 'they'].includes(e.target.id)) drafts.set(e.target.id, e.target.value); if (e.target.id === 'msg') drafts.set(`c${e.target.closest('form').dataset.project}`, e.target.value); if (e.target.id === 'what') drafts.set('new', e.target.value); if (e.target.id === 'name') drafts.set('name', e.target.value); });
 addEventListener('click', async e => {
   const a = e.target.closest('a[data-version]'); if (a) { picked = Number(a.dataset.version); if (a.dataset.note) addEventListener('hashchange', () => write(), { once: true }); return; }
+  const bl = e.target.closest('[data-bell]'); if (bl) { if (bl.getAttribute('aria-disabled') === 'true') return; bl.setAttribute('aria-disabled', 'true'); await ring(bl.dataset.bell === 'on'); bl.removeAttribute('aria-disabled'); return; }
   const copy = e.target.closest('[data-copy]'); if (copy) { navigator.clipboard?.writeText(copy.dataset.copy).then(() => tell('ההודעה הועתקה. הדבק אותה בצ׳אט, ואז חזור ולחץ "שלחתי".'), () => tell('לא הצלחתי להעתיק. סמן את ההודעה והעתק ביד.')); return; } // the link itself opens the profile
   const p = e.target.closest('[data-lead],[data-hold],[data-search],[data-mail]'); if (p) { const { lead, value, hold, off, mail } = p.dataset, text = value === 'send' ? line.open.find(x => x.id === Number(lead))?.draft : undefined; p.setAttribute('aria-disabled', 'true'); if (await act(lead ? { do: 'lead', lead: Number(lead), value, ...(text ? { text } : {}) } : mail ? { do: 'mail_hold', off: Boolean(off) } : hold ? { do: 'leads_hold', channel: hold, off: Boolean(off) } : { do: 'leads_search' })) { if (['sent', 'skip', 'dead'].includes(value)) back(Number(lead), value === 'dead' ? 'skip' : value); await loadLeads(); } p.removeAttribute('aria-disabled'); return; }
   const u = e.target.closest('[data-back]'); if (u) { await act({ do: 'lead', lead: Number(u.dataset.back), value: u.dataset.value }); return loadLeads(); }
