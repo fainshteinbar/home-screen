@@ -54,11 +54,20 @@ function bell() { if (!data.push || S.demo) return ''; const box = x => `<sectio
   return box(ringing ? '<p class="dim">פועלות במכשיר הזה.</p><button class="link" data-bell="off">לכבות</button>' : '<p>אקפיץ לך כשמשהו מחכה להחלטה שלך, כשסיימתי או נתקעתי, וכשליד ענה.</p><button class="btn main" data-bell="on">להפעיל התראות</button>'); }
 const drawBell = () => { const b = $('#bell'); if (b) b.outerHTML = bell(); };
 const keyOf = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-async function look() { if (!canRing()) return; try { const r = await navigator.serviceWorker.register('sw.js'); ringing = await r.pushManager.getSubscription(); drawBell(); } catch { /* the page works without it */ } }
+const wait = ms => new Promise(ok => setTimeout(ok, ms)), within = (p, ms) => Promise.race([p, wait(ms).then(() => { throw Object.assign(new Error(), { name: 'Hang' }); })]);
+// Safari sometimes registers the worker and never starts it. Then it is taken off and registered again.
+let worker = null;
+const up = () => worker ??= (async () => {
+  for (let i = 0; i < 3; i++) { const r = await within(navigator.serviceWorker.register('sw.js'), 8000); for (let t = 0; t < 40 && !r.active; t++) await wait(100); if (r.active) return r; await within(r.unregister(), 3000).catch(() => {}); }
+  throw Object.assign(new Error(), { name: 'NeverActive' });
+})().catch(e => { worker = null; throw e; });
+async function look() { if (!canRing()) return; try { const r = await up(); ringing = await r.pushManager.getSubscription(); drawBell(); } catch { /* the page works without it */ } }
 async function ring(on) {
   if (!on) { const s = ringing; if (!s) return; await act({ do: 'push_off', endpoint: s.endpoint }); await s.unsubscribe().catch(() => {}); ringing = null; return drawBell(); }
   if (await Notification.requestPermission() !== 'granted') { tell('בלי אישור בטלפון אין התראות.'); return drawBell(); } // asked first, while the press still counts
-  let s; try { const r = await navigator.serviceWorker.ready; s = await r.pushManager.getSubscription() ?? await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(data.push) }); } catch { return tell('הטלפון לא הצליח להפעיל התראות. נסה שוב.'); }
+  tell('מפעיל, זה לוקח כמה שניות…', null, true);
+  let s, step = 'worker'; try { const r = await up(); step = 'subscribe'; s = await within(r.pushManager.getSubscription(), 5000) ?? await within(r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(data.push) }), 20000); }
+  catch (e) { S.load('studio-page', { do: 'push_stuck', step, why: e.name }).catch(() => {}); return tell('הטלפון לא הפעיל את ההתראות. סגור את האפליקציה לגמרי, פתח אותה ונסה שוב.'); }
   const k = s.toJSON().keys, url = s.toJSON().endpoint; if (await act({ do: 'push_on', endpoint: url, p256dh: k.p256dh, auth: k.auth })) ringing = s; else await s.unsubscribe().catch(() => {}); drawBell();
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (/^#(?:p\d+|leads)?$/.test(e.data?.go ?? '')) { location.hash = e.data.go; if (data) refresh(true).catch(() => {}); } });
