@@ -1,9 +1,9 @@
 // Sign-in with the bot's one-time code, and the household's data. Nothing but the session is kept on the device.
 import { SERVER, PUBLIC_KEY } from './config.js';
-const KEY = 'home-budget-session';
+const KEY = 'home-budget-session', COPY = 'studio-copy';
 let mem = null; // used when the browser blocks storage
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return mem; } };
-const write = s => { mem = s; try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* this visit only */ } };
+const write = s => { mem = s; try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else { localStorage.removeItem(KEY); localStorage.removeItem(COPY); } } catch { /* this visit only */ } };
 const keep = r => write({ access: r.access_token, refresh: r.refresh_token, until: Date.now() + r.expires_in * 1000 });
 const LIMIT = () => AbortSignal.timeout?.(20000); // a server that never answers must not hold the page
 const auth = (path, body, token) => fetch(`${SERVER}/auth/v1/${path}`, { method: 'POST', cache: 'no-store', credentials: 'omit', signal: LIMIT(),
@@ -36,8 +36,11 @@ async function token(force) {
   };
   return navigator.locks ? navigator.locks.request(KEY, work) : work();
 }
-export async function load(path = 'screen', body) {
-  const ask = async t => fetch(`${SERVER}/functions/v1/bot/${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${t}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', credentials: 'omit', signal: LIMIT() });
+// The studio opens from the last picture of itself, kept on this device only while he is signed in.
+export const lastSeen = () => { try { return JSON.parse(localStorage.getItem(COPY)); } catch { return null; } };
+export const remember = o => { try { if (read()?.refresh) localStorage.setItem(COPY, JSON.stringify(o)); } catch { /* no room: it opens a little slower */ } };
+export async function load(path = 'screen', body, { limit, stays } = {}) {
+  const ask = async t => fetch(`${SERVER}/functions/v1/bot/${path}${path === 'studio-page' ? '?forceFunctionRegion=eu-west-1' : ''}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${t}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', credentials: 'omit', ...(stays ? { keepalive: true } : {}), signal: limit ? AbortSignal.timeout?.(limit) : LIMIT() });
   let r = await ask(await token());
   if (r.status === 401) r = await ask(await token(true));
   if (r.status === 403 && path !== 'screen') throw new NotHere(); // signed in, but not to the studio

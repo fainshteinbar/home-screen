@@ -4,24 +4,44 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://kxdvrxzupmpjfpragxcj.supabase.co; media-src https://kxdvrxzupmpjfpragxcj.supabase.co; connect-src https://kxdvrxzupmpjfpragxcj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <title>הסטודיו</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#07071C">
+<meta name="theme-color" content="#f4f0e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07071c" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="הסטודיו">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="studio.webmanifest">
 <link rel="apple-touch-icon" href="studio-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307071c'/%3E%3Cpath d='M11 9l12 7-12 7z' fill='%2300c2ff'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/noto-sans-hebrew-var-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="source.js">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body class="studio">
 <a class="skip" href="#main">דילוג לתוכן</a>
-<header class="top"><a class="brand" href="#">הסטודיו</a><span class="demo" id="demo" hidden>נתונים מומצאים</span><a class="tostudio" href="./">הבית</a></header>
-<main id="main" tabindex="-1"><p class="wait" role="status">טוען את הסטודיו</p></main>
+<header id="bar"></header>
+<main id="main" tabindex="-1"><p class="wait" role="status">פותח את הסטודיו</p></main>
+<form id="dock" novalidate hidden>
+  <p id="about" hidden></p>
+  <ul id="chips" hidden></ul>
+  <div class="box">
+    <label class="icon" for="bring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sr">לצרף תמונה, הקלטה, PDF או סרטון</span></label>
+    <input id="bring" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,.mov,audio/*,.ogg,.opus,.m4a,.mp3">
+    <label class="sr" for="msg">הודעה ל-Claude</label><textarea id="msg" rows="1" maxlength="4000" dir="auto"></textarea>
+    <button class="icon send" id="send" aria-label="לשלוח"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
+  </div>
+</form>
+<nav id="tabs" aria-label="ראשי" hidden>
+  <a href="#"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></svg><b hidden></b></span>בית</a>
+  <a href="#chat"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.5 7.5 0 0 1-11 6.600L4 20l1.400-4.600A7.5 7.5 0 1 1 20 12z"/></svg><b hidden></b></span>שיחה</a>
+  <a href="#projects"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l2.5-3h11L20 7M10 11.5l4 2-4 2z"/></svg><b hidden></b></span>פרויקטים</a>
+  <a href="#leads"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="8.5" r="3.5"/><path d="M3 19.5c.6-3.600 3.200-5.5 6.5-5.5s5.900 1.900 6.5 5.5M16.5 5.5a3.200 3.200 0 0 1 0 6M18 14.5c1.700.8 2.700 2.5 3 5"/></svg><b hidden></b></span>לידים</a>
+</nav>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
 <div class="toast" id="toast" role="status"></div>
 <noscript><p class="wait">המסך צריך JavaScript.</p></noscript>
 <script type="module" src="studio.js"></script>

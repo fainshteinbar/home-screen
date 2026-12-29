@@ -1,282 +1,282 @@
-// The studio page: what waits for Bar, the films, and a note on the exact second. Everything it saves goes through the same rules as in WhatsApp.
+// The studio app: one talk with Claude, what waits for Bar, the projects and the leads. Everything it saves goes through the same rules as in WhatsApp.
 import * as S from './source.js';
-const $ = s => document.querySelector(s), main = $('#main'), toast = $('#toast');
+const $ = s => document.querySelector(s), main = $('#main'), bar = $('#bar'), dock = $('#dock'), msg = $('#msg'), tabs = $('#tabs'), sheet = $('#sheet'), toast = $('#toast');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const time = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>', GO = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
-const FILM = 'mp4', SOUND = 'mp3', isFilm = v => v?.type === FILM, isSound = v => v?.type === SOUND;
-let calm = 0, data, loadedAt = 0, busy = false, picked = null; // picked = the version he chose to look at on a film's page
-const drafts = new Map(); // words not sent yet, kept while he moves around
-
-const onLeads = () => location.hash === '#leads';
-const where = () => { const m = /^#p(\d+)$/.exec(location.hash); return m ? Number(m[1]) : null; };
-const film = id => data.projects.find(p => p.id === id), ask = v => data.decisions.find(d => d.version === v);
-const stageLine = p => { const all = Object.keys(data.stages), n = all.indexOf(p.stage) + 1; return `<span class="steps" aria-hidden="true">${all.map((_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span><small>${esc(data.stages[p.stage])}, שלב ${n} מתוך ${all.length}</small>`; };
-
-// The question and its buttons. The recommended answer comes first and stands out.
-function answers(d) {
-  const [q, ...more] = d.question.split('\n'), list = d.options.filter(o => o[0] !== 'note').sort((a, b) => (b[0] === d.recommend) - (a[0] === d.recommend)), rec = list.find(o => o[0] === d.recommend);
-  return `<p class="q">${esc(q)}${more.length ? `<small>${esc(more.join('\n'))}</small>` : ''}</p>${rec && list.length > 1 ? `<p class="dim">ההמלצה שלי: ${esc(rec[1])}</p>` : ''}
-    <div class="acts">${list.map((o, i) => `<button class="btn${i === 0 && (rec || list.length === 1) ? ' main' : ''}" data-do="answer" data-id="${esc(d.id)}" data-value="${esc(o[0])}">${esc(o[1])}</button>`).join('')}`;
-}
-// A price for making something. The server wrote it, and a yes here is the same yes as in WhatsApp.
-const price = (x, name) => `<article class="ask"><div><h3>${esc(name && !x.title.includes(name) ? `${name}: ${x.title}` : x.title)}</h3><p class="q">${esc(x.total)}</p><p class="text">${esc(x.more)}</p><details><summary>מה בדיוק ייווצר</summary><p class="text">${esc(x.items)}</p></details><div class="acts"><button class="btn main" data-do="make" data-id="${esc(x.id)}" data-value="yes">כן, ליצור</button><button class="btn" data-do="make" data-id="${esc(x.id)}" data-value="no">לא</button></div></div></article>`;
-const says = v => `${v.summary ? `<p class="text">${esc(v.summary)}</p>` : ''}${v.verdict ? `<p class="text"><b>הדעה שלי:</b> ${esc(v.verdict)}</p>` : ''}${/^https:\/\//.test(v.link ?? '') ? `<a class="link" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">לפתיחת הקישור<span class="sr"> בחלון חדש</span></a>` : ''}`;
-
-const talks = t => `<h2>עובד עכשיו על מה שביקשת</h2><ul class="says">${t.map(x => `<li><p>${esc(x.text)}</p></li>`).join('')}</ul>`;
-// The projects: a search over name, client and what happens now, and four groups by what he has to do with them.
-const plainWords = s => String(s ?? '').toLowerCase().replace(/["'׳״.,\-־]/g, '').replace(/\s+/g, ' '), opened = new Set(['work']);
-const GROUPS = [['work', 'בעבודה', p => p.state !== 'paused' && !['price', 'delivery'].includes(p.stage)], ['price', 'הצעות מחיר', p => p.state !== 'paused' && p.stage === 'price'], ['delivery', 'נמסרו או הוגשו', p => p.state !== 'paused' && p.stage === 'delivery'], ['paused', 'עצורים', p => p.state === 'paused']];
-const filmRow = p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}${stageLine(p)}<small><span data-now="${p.id}">${esc(p.now)}</span>${p.due ? `. ${esc(p.due)}` : ''}</small></a></li>`;
-function filmRows() { const words = plainWords(drafts.get('find')).split(' ').filter(Boolean), all = data.projects;
-  if (words.length) { const hit = all.filter(p => { const t = plainWords(`${p.name} ${p.client ?? ''} ${p.now} ${data.stages[p.stage]}`); return words.every(w => t.includes(w)); }); return hit.length ? `<p class="dim" role="status">${hit.length === 1 ? 'נמצא אחד' : `נמצאו ${hit.length}`}</p><ul class="films">${hit.map(filmRow).join('')}</ul>` : '<p class="dim" role="status">לא מצאתי. אפשר לחפש לפי שם הפרויקט, הלקוח או השלב.</p>'; }
-  if (all.length < 7) return `<ul class="films">${all.map(filmRow).join('')}</ul>`;
-  return GROUPS.map(([key, title, is]) => { const g = all.filter(is); return g.length ? `<details data-group="${key}"${opened.has(key) ? ' open' : ''}><summary>${title} (${g.length})</summary><ul class="films">${g.map(filmRow).join('')}</ul></details>` : ''; }).join(''); }
-const filmList = () => `<h2>הפרויקטים<small>${data.projects.length} פתוחים</small></h2>${data.projects.length > 6 ? `<label for="find">חיפוש פרויקט<input id="find" type="search" autocomplete="off" enterkeyhint="search" placeholder="שם, לקוח או שלב" value="${esc(drafts.get('find') ?? '')}"></label>` : ''}<div id="found">${filmRows()}</div>`;
-document.addEventListener('toggle', e => { const g = e.target.dataset?.group; if (g) opened[e.target.open ? 'add' : 'delete'](g); }, true);
-function home() {
-  const waits = data.decisions.map(d => ({ d, v: data.versions.find(v => v.id === d.version), p: film(d.project) })).filter(x => x.v && x.p), stuck = data.projects.filter(p => p.passed || (p.state === 'active' && (p.stuck || p.over))), rows = data.projects, prices = data.prices.filter(x => film(x.project)), count = waits.length + prices.length;
-  document.title = count ? `(${count}) הסטודיו` : 'הסטודיו';
-  main.innerHTML = `<div class="wrap stack home">
-    <section class="wide"><h1 tabindex="-1">${count ? (count === 1 ? 'החלטה אחת מחכה לך' : `${count} החלטות מחכות לך`) : 'שום דבר לא מחכה לך'}</h1>
-      ${count ? `<div class="asks">${prices.map(x => price(x, film(x.project).name)).join('')}${waits.map(({ d, v, p }) => { const watch = v.type; return `<article class="ask">
-        ${v.poster || (v.url && !isFilm(v) && !isSound(v)) ? `<a class="shot" href="#p${p.id}" data-version="${v.id}" aria-label="${esc(`לצפייה: ${p.name}, ${v.item}`)}"><img src="${esc(v.poster ?? v.url)}" alt="">${isFilm(v) ? `<span>${PLAY}לצפייה</span>` : ''}</a>` : ''}
-        <div><h3>${esc(p.name)}: ${esc(v.item)}</h3>${says(v)}${watch ? `<p class="q">${esc(d.question.split('\n')[0])}</p><div class="acts"><a class="btn main" href="#p${p.id}" data-version="${v.id}">${isFilm(v) ? 'לצפות ולענות' : isSound(v) ? 'להקשיב ולענות' : 'לראות ולענות'}</a></div>`
-          : `${answers(d)}<a class="btn" href="#p${p.id}" data-version="${v.id}" data-note="1">לכתוב הערה</a></div>`}</div></article>`; }).join('')}</div>` : `<p class="dim">${rows.length ? 'כשתהיה החלטה היא תופיע כאן, וגם תגיע אליך בוואטסאפ.' : 'אין עדיין פרויקטים. אפשר לפתוח אחד כאן למטה, או בוואטסאפ.'}</p>`}</section>
-    ${stuck.length ? `<section class="wide"><h2>דורש תשומת לב</h2><ul class="films">${stuck.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}<small class="hot">${esc(p.passed ? `עבר את התקרה${p.state === 'paused' ? ' ונעצר' : ''}: ${p.money}` : p.stuck ? p.trouble : `קרוב לתקרה: ${p.money}`)}</small></a></li>`).join('')}</ul></section>` : ''}
-    ${rows.length ? `<section id="films">${filmList()}</section>` : ''}
-    ${leadCard()}
-    ${bell()}
-    <section id="talks"${data.talks.length ? '' : ' hidden'}>${talks(data.talks)}</section>
-    <section><h2>משהו חדש</h2><form class="new" id="new" novalidate>
-      <label for="to">איפה<select id="to"><option value="">פרויקט חדש</option>${rows.map(p => `<option value="${p.id}">משימה: ${esc(p.name)}</option>`).join('')}</select></label>
-      <label for="name" id="namebox">שם הפרויקט<input id="name" maxlength="80" autocomplete="off" value="${esc(drafts.get('name') ?? '')}"></label>
-      <label for="what"><span id="whatlabel">מה הלקוח ביקש</span><textarea id="what" maxlength="4000">${esc(drafts.get('new') ?? '')}</textarea></label>
-      <p class="err" role="alert"></p><button class="btn main">לפתוח</button></form></section></div>`;
-}
-
-// Notifications. On an iPhone they exist only in the app that was added to the home screen, so outside it the page says how.
-const APP = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, PHONE = /iPhone|iPad/.test(navigator.userAgent); let ringing = null;
-const canRing = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-function bell() { if (!data.push || S.demo) return ''; const box = x => `<section id="bell"><h2>התראות</h2>${x}</section>`;
-  if (PHONE && !APP) return box('<p>כדי לקבל התראות מוסיפים את הסטודיו למסך הבית: כפתור השיתוף ב-Safari, ואז "הוספה למסך הבית". פותחים משם, ולוחצים כאן על הפעלה.</p>');
-  if (!canRing()) return ''; if (Notification.permission === 'denied') return box('<p>ההתראות חסומות בהגדרות הטלפון, תחת הסטודיו.</p>');
-  return box(ringing ? '<p class="dim">פועלות במכשיר הזה.</p><button class="link" data-bell="off">לכבות</button>' : '<p>אקפיץ לך כשמשהו מחכה להחלטה שלך, כשסיימתי או נתקעתי, וכשליד ענה.</p><button class="btn main" data-bell="on">להפעיל התראות</button>'); }
-const drawBell = () => { const b = $('#bell'); if (b) b.outerHTML = bell(); };
-const keyOf = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const wait = ms => new Promise(ok => setTimeout(ok, ms)), within = (p, ms) => Promise.race([p, wait(ms).then(() => { throw Object.assign(new Error(), { name: 'Hang' }); })]);
-// Safari sometimes registers the worker and never starts it. Then it is taken off and registered again.
-let worker = null;
-const up = () => worker ??= (async () => {
-  for (let i = 0; i < 3; i++) { const r = await within(navigator.serviceWorker.register('sw.js'), 8000); for (let t = 0; t < 40 && !r.active; t++) await wait(100); if (r.active) return r; await within(r.unregister(), 3000).catch(() => {}); }
-  throw Object.assign(new Error(), { name: 'NeverActive' });
-})().catch(e => { worker = null; throw e; });
-let asking = false; const ids = s => { const j = s.toJSON(); return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }; }; // on = the server knows this phone, not only the phone itself
-async function look() { if (!canRing()) return; try { const r = await up(); const s = await r.pushManager.getSubscription();
-  if (s && Notification.permission === 'granted' && !asking) { asking = true; try { const a = await S.load('studio-page', { do: 'push_here', ...ids(s) }); ringing = a.saved ? s : null; if (a.said) tell(a.said); } finally { asking = false; } } drawBell(); } catch { /* the page works without it */ } }
+const time = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const icon = (d, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const GO = icon('M15 5l-7 7 7 7', 'go'), BACK = icon('M9 5l7 7-7 7'), PLUS = icon('M12 5v14M5 12h14'), GEAR = icon('M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5'), OLD_TALKS = icon('M4 6h16M4 12h16M4 18h10'), PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>';
+const isFilm = v => v?.type === 'mp4', isSound = v => v?.type === 'mp3';
+const API = (body, o) => S.load('studio-page', body, o);
+let data, line = null, rev = '', picked = null, calm = 0, loadedAt = 0;
+// Words not sent yet stay on this phone, also when the app is closed.
+class Kept extends Map { save() { try { localStorage.setItem('studio-words', JSON.stringify({ words: [...this].filter(([k, v]) => v && !/^find/.test(k)), out: pending.filter(p => !p.done).map(({ key, text, about, at, project }) => ({ key, text, about, at, project })) })); } catch { /* no room */ } } set(k, v) { super.set(k, v); this.save(); return this; } delete(k) { const r = super.delete(k); this.save(); return r; } }
+let pending = []; const drafts = new Kept(), places = new Map(), threads = new Map(), chosen = new Map(); // words not sent yet, where he scrolled to, the talks of projects, and the open tab of each page
+
+// Where he is. Every screen has an address, so "back" and notifications work.
+try { const o = JSON.parse(localStorage.getItem('studio-words')); for (const [k, v] of o?.words ?? []) Map.prototype.set.call(drafts, k, v); for (const p of (o?.out ?? []).filter(p => p.project)) Map.prototype.set.call(drafts, `c${p.project}`, [p.text, drafts.get(`c${p.project}`)].filter(Boolean).join('\n')); pending = (o?.out ?? []).filter(p => !p.project).map(p => ({ ...p, who: 'bar', via: 'app', failed: true })); } catch { /* nothing was kept */ }
+const at = () => { const h = location.hash; let m; if ((m = /^#p(\d+)$/.exec(h))) return { page: 'project', id: Number(m[1]), tab: 'projects' }; if ((m = /^#c\/([\w:.-]{1,80})$/.exec(h))) return { page: 'old', id: m[1], tab: 'chat' }; return { '#chat': { page: 'chat', tab: 'chat' }, '#chats': { page: 'chats', tab: 'chat' }, '#projects': { page: 'projects', tab: 'projects' }, '#leads': { page: 'leads', tab: 'leads' } }[h] ?? { page: 'home', tab: '' }; };
+const film = id => data.projects.find(p => p.id === id), ask = v => data.decisions.find(d => d.version === v);
+const day = d => { const now = new Date(), y = new Date(now - 864e5); return d.toDateString() === now.toDateString() ? 'היום' : d.toDateString() === y.toDateString() ? 'אתמול' : `${d.getDate()}.${d.getMonth() + 1}`; };
+const hour = d => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+const ago = s => { const d = new Date(s), m = Math.floor((Date.now() - d) / 6e4); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m === 1 ? 'דקה' : `${m} דק׳`}` : d.toDateString() === new Date().toDateString() ? hour(d) : `${day(d)}, ${hour(d)}`; };
+// Claude's words: bold, links and lines. Everything is escaped first.
+const rich = s => esc(s).replace(/\*\*?([^*\n]+)\*\*?/g, '<b>$1</b>').replace(/https:\/\/[^\s<&]+/g, u => `<a class="link" target="_blank" rel="noopener noreferrer" href="${u}">${u.slice(8).split('/')[0]}</a>`);
+
+/* ---------- small pieces ---------- */
+const head = (title, { back, small, end = '' } = {}) => { bar.innerHTML = `${back ? `<a class="icon" href="${back}" aria-label="חזרה">${BACK}</a>` : ''}<div class="t"><h1 tabindex="-1">${esc(title)}</h1>${small ? `<small>${small}</small>` : ''}</div>${end}`; };
+const seg = (key, list) => { const now = chosen.get(key) ?? list[0][0]; return `<div class="seg" role="tablist">${list.map(([k, t, n]) => `<button role="tab" aria-selected="${k === now}" data-seg="${key}" data-to="${k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>`; };
+const stageLine = p => { const all = Object.keys(data.stages), n = all.indexOf(p.stage) + 1; return `<span class="steps" aria-hidden="true">${all.map((_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span><small>${esc(data.stages[p.stage])}, שלב ${n} מתוך ${all.length}</small>`; };
+function answers(d) { // the recommended answer comes first and stands out
+  const [q, ...more] = d.question.split('\n'), list = d.options.filter(o => o[0] !== 'note').sort((a, b) => (b[0] === d.recommend) - (a[0] === d.recommend)), rec = list.find(o => o[0] === d.recommend);
+  return `<p class="q">${esc(q)}${more.length ? `<small>${esc(more.join('\n'))}</small>` : ''}</p>${rec && list.length > 1 ? `<p class="dim">ההמלצה שלי: ${esc(rec[1])}</p>` : ''}<div class="acts">${list.map((o, i) => `<button class="btn${i === 0 && (rec || list.length === 1) ? ' main' : ''}" data-do="answer" data-id="${esc(d.id)}" data-value="${esc(o[0])}">${esc(o[1])}</button>`).join('')}</div>`; }
+const price = (x, name) => `<article class="card" data-card="${esc(x.id)}"><h3>${esc(name && !x.title.includes(name) ? `${name}: ${x.title}` : x.title)}</h3><p class="q">${esc(x.total)}</p><p class="text dim">${esc(x.more)}</p><details><summary>מה בדיוק ייווצר</summary><p class="text">${esc(x.items)}</p></details><div class="acts"><button class="btn main" data-do="make" data-id="${esc(x.id)}" data-value="yes">כן, ליצור</button><button class="btn" data-do="make" data-id="${esc(x.id)}" data-value="no">לא</button></div></article>`;
+const says = v => `${v.summary ? `<p class="text">${esc(v.summary)}</p>` : ''}${v.verdict ? `<p class="text"><b>הדעה שלי:</b> ${esc(v.verdict)}</p>` : ''}${/^https:\/\//.test(v.link ?? '') ? `<a class="link" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">לפתיחת הקישור<span class="sr"> בחלון חדש</span></a>` : ''}`;
+const empty = (t, more = '') => `<div class="empty"><p>${t}</p>${more}</div>`;
+let gone; const tell = (text, undo, stay) => { clearTimeout(gone); toast.innerHTML = text ? `<p>${esc(text)}</p>${undo?.lead ? `<button class="link" data-back="${undo.lead}" data-was="${undo.was ?? ''}" data-value="${undo.value}">לבטל</button>` : undo ? `<button class="link" data-do="undo" data-id="${esc(undo)}">לבטל</button>` : ''}` : ''; if (!stay) gone = setTimeout(() => { toast.innerHTML = ''; }, undo ? 10000 : 3500); };
+const NET = 'אין חיבור לשרת. בדוק את האינטרנט ונסה שוב.', CHANGED = 'זה כבר השתנה. הנה המצב העדכני.';
+const fail = e => { if (e instanceof S.SignedOut) { login('צריך להיכנס שוב. מה שכתבת נשמר כאן.'); return true; } if (e instanceof S.NotHere) { closed(); return true; } return false; };
+const openSheet = (title, html) => { sheet.innerHTML = `<header><h2 id="sheet-title">${esc(title)}</h2><button class="x" data-close aria-label="סגירה">${icon('M6 6l12 12M18 6L6 18')}</button></header>${html}`; if (!sheet.open) sheet.showModal(); };
+sheet.addEventListener('click', e => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.close(); });
+
+/* ---------- home ---------- */
+const waits = () => data.decisions.map(d => ({ d, v: data.versions.find(v => v.id === d.version), p: film(d.project) })).filter(x => x.v && x.p), prices = () => data.prices.filter(x => film(x.project));
+const PLACE = { mac: 'במחשב', web: 'ב-Claude Web', cloud: 'בענן', bar: 'ביקשת' };
+function home() {
+  const w = waits(), pr = prices(), stuck = data.projects.filter(p => p.passed || (p.state === 'active' && (p.stuck || p.over))), h = new Date().getHours(), n = w.length + pr.length, l = data.leads;
+  head(h < 5 ? 'לילה טוב, בר' : h < 12 ? 'בוקר טוב, בר' : h < 18 ? 'צהריים טובים, בר' : 'ערב טוב, בר', { small: n ? (n === 1 ? 'דבר אחד מחכה לך' : `${n} דברים מחכים לך`) : 'שום דבר לא מחכה לך', end: `<button class="icon" data-settings aria-label="הגדרות">${GEAR}</button>` });
+  const now = data.projects.filter(p => p.live);
+  main.innerHTML = `<div class="wrap">
+    ${n ? `<section><h2>מחכה לך</h2>${pr.map(x => price(x, film(x.project).name)).join('')}${w.length ? `<ul class="rows box">${w.map(({ v, p }) => `<li><a href="#p${p.id}" data-version="${v.id}">${v.poster || (v.url && !isFilm(v) && !isSound(v)) ? `<img src="${esc(v.poster ?? v.url)}" alt="" loading="lazy">` : `<span class="ph">${isFilm(v) || isSound(v) ? PLAY : icon('M6 4h9l4 4v12H6zM9 12h7M9 16h7')}</span>`}<span class="tx"><b>${esc(p.name)}</b><small>${esc(v.item)}</small></span>${GO}</a></li>`).join('')}</ul>` : ''}</section>` : ''}
+    ${stuck.length ? `<section><h2>דורש תשומת לב</h2><ul class="rows box">${stuck.map(p => `<li><a href="#p${p.id}"><span class="tx"><b>${esc(p.name)}</b><small class="hot">${esc(p.passed ? `עבר את התקרה${p.state === 'paused' ? ' ונעצר' : ''}: ${p.money}` : p.stuck ? p.trouble : `קרוב לתקרה: ${p.money}`)}</small></span>${GO}</a></li>`).join('')}</ul></section>` : ''}
+    ${now.length || data.talks.length ? `<section><h2>Claude עובד עכשיו</h2><ul class="rows box">${now.map(p => `<li><a href="#p${p.id}"><i class="pulse"></i><span class="tx"><b>${esc(p.name)}</b><small>${esc(p.now)}</small></span>${GO}</a></li>`).join('')}${data.talks.map(t => `<li><div><i class="pulse"></i><span class="tx"><small>${esc(t.text)}</small></span></div></li>`).join('')}</ul></section>` : ''}
+    ${l.answered ? `<section><h2>לידים</h2><ul class="rows box"><li><a href="#leads"><span class="tx"><b>${l.answered === 1 ? 'ליד אחד ענה ומחכה לתשובה' : `${l.answered} לידים ענו ומחכים לתשובה`}</b></span>${GO}</a></li></ul></section>` : ''}
+    ${data.feed?.length ? `<section><h2>מה קרה לאחרונה</h2><ul class="rows feed">${data.feed.slice(0, 6).map(f => `<li><a href="#p${f.project}" data-tab="talk"><span class="tx"><b>${esc(f.name)}</b><small>${esc(f.text)}</small><small class="when">${PLACE[f.who] ?? ''} · ${ago(f.at)}</small></span>${GO}</a></li>`).join('')}</ul></section>` : n ? '' : empty('כתוב לי כאן למטה מה עושים היום.')}</div>`;
+}
+
+/* ---------- the talk ---------- */
+let desk = { rows: [], busy: false, last: 0 }, older = false, seenId = Number(localStorage.getItem('studio-seen') ?? 0);
+const kindOf = n => n.split('.').pop().toLowerCase();
+const fileHtml = f => !f.url ? `<p class="dim">${esc(f.name)}</p>` : /^(jpe?g|png|webp)$/.test(kindOf(f.name)) || /\.(jpe?g|png|webp)\?/.test(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy"></a>` : /\.(mp4|mov)\?/.test(f.url) ? `<video src="${esc(f.url)}" controls playsinline preload="metadata"></video>` : /\.(mp3|m4a|ogg|aac)\?/.test(f.url) ? `<audio src="${esc(f.url)}" controls preload="none"></audio>` : `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a>`;
+function bubble(r) {
+  const me = r.who === 'bar', film_ = r.project && film(r.project), list = r.buttons?.some(b => b[3] === 'list');
+  return `<li class="${me ? 'me' : r.who}${r.failed ? ' failed' : ''}">${film_ && !me ? `<a class="tag" href="#p${film_.id}">${esc(film_.name)}</a>` : ''}${r.file ? fileHtml(r.file) : ''}${r.text ? `<div class="words" dir="auto">${me ? esc(r.text) : rich(r.text)}</div>` : ''}
+    ${r.buttons ? `<div class="acts${list ? ' list' : ''}">${r.buttons.map((b, i) => `<button class="btn${r.picked === b[0] ? ' took' : ''}${!list && !i && !r.picked ? ' main' : ''}" data-press="${r.id}" data-button="${esc(b[0])}"${r.picked ? ' disabled' : ''}>${esc(b[1])}${list && b[2] ? `<small>${esc(b[2])}</small>` : ''}</button>`).join('')}</div>` : ''}
+    ${r.link ? `<a class="btn" href="${esc(r.link)}">${r.link === '#leads' ? 'לפתוח את הלידים' : 'לפתוח'}</a>` : ''}${r.failed ? `<button class="link" data-again="${r.key}">לא נשלח. לנסות שוב</button>` : ''}${me && r.via === 'wa' ? '<small class="via">מוואטסאפ</small>' : ''}</li>`; }
+function talkHtml() {
+  const lastMe = desk.rows.findLast(r => r.who === 'bar')?.id ?? 0, rows = desk.rows.filter(r => r.via !== 'note' || (r.id > lastMe && desk.busy)); let d0 = '';
+  const out = rows.map(r => { const d = day(new Date(r.at)), sep = d !== d0 ? `<li class="day">${d}</li>` : ''; d0 = d; return sep + (r.via === 'note' ? `<li class="note">${rich(r.text)}</li>` : bubble(r)); }).join('');
+  return `${out}${pending.map(bubble).join('')}${desk.busy || pending.some(p => !p.failed) ? '<li class="thinking" role="status"><span class="sr">Claude כותב</span><i></i><i></i><i></i></li>' : ''}`; }
+const nearEnd = () => main.scrollHeight - main.scrollTop - main.clientHeight < 160, toEnd = () => { main.scrollTop = main.scrollHeight; };
+function chat() {
+  head('Claude', { small: 'שיחה אחת, בכל מקום', end: `<a class="icon" href="#chats" aria-label="שיחות קודמות">${OLD_TALKS}</a>` });
+  main.innerHTML = `<div class="wrap talk">${desk.rows.length || pending.length ? '' : empty('מה עושים היום?')}${desk.rows.length >= 40 && older !== null ? '<button class="btn" data-before>מה היה קודם</button>' : ''}<ul id="talk" aria-live="polite">${talkHtml()}</ul></div>`; toEnd(); markSeen();
+}
+function markSeen() { if (at().page !== 'chat' || document.hidden) return; seenId = Math.max(seenId, desk.last); try { localStorage.setItem('studio-seen', seenId); } catch { /* only the dot */ } badges(); }
+let later; const drawTalk = () => { const box = $('#talk'); clearTimeout(later); if (box && [...box.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)) { later = setTimeout(drawTalk, 1000); return; } // a clip that plays is not cut
+  if (!box || at().page !== 'chat') return badges(); const end = nearEnd(); $('.talk .empty')?.remove(); const html = talkHtml(); if (box.dataset.was !== html) { box.innerHTML = box.dataset.was = html; calm = Math.max(calm, Date.now() + 600); if (end) toEnd(); } markSeen(); };
+function take(d) { // new rows of the talk
+  if (d.rows?.length) { const all = new Map(desk.rows.map(r => [r.id, r])); for (const r of d.rows) { const fresh = !all.has(r.id); all.set(r.id, r); if (fresh && r.who === 'bar') { const i = pending.findIndex(p => !p.project && Date.parse(r.at) > Date.parse(p.at) - 12e4 && p.text === r.text || (p.file && r.file)); if (i >= 0) pending.splice(i, 1); } } drafts.save(); desk.rows = [...all.values()].sort((a, b) => a.id - b.id).slice(-400); desk.last = Math.max(desk.last, d.last); }
+  const was = desk.busy; desk.busy = d.busy; if (d.rows?.length || was !== d.busy) drawTalk(); }
+const back = (key, text) => { const now = drafts.get(key); drafts.set(key, now && now !== text ? `${text}\n${now}` : text); if (dock.dataset.key === key) { msg.value = drafts.get(key); grow(); } }; // words that were not saved return to the box, above what he wrote since
+async function send(p) { // his words are on the screen at once
+  p.failed = false; drafts.save(); drawTalk(); try { const r = await API({ do: 'talk_say', id: p.key, text: p.text, ...(p.about ? { about: p.about } : {}) }, { limit: 60000 }); if (r.saved === false) { pending = pending.filter(x => x !== p); back('chat', p.text); tell(r.said); drawTalk(); } else { p.done = true; drafts.save(); setTimeout(() => { if (pending.includes(p)) { pending = pending.filter(x => x !== p); drawTalk(); } }, 8000); } }
+  catch (e) { if (pending.includes(p)) { p.failed = true; drafts.save(); drawTalk(); } fail(e); } }
+
+/* ---------- older conversations: Claude Web and Claude Code ---------- */
+let chats = null, oldTalk = null;
+const from = id => id.startsWith('mac:') ? 'Claude Code במחשב' : 'Claude Web';
+const chatRows = () => !chats ? '<p class="dim">טוען…</p>' : chats.length ? `<ul class="rows box">${chats.map(c => `<li><a href="#c/${esc(c.chat)}"><span class="tx"><b dir="auto">${esc(c.title)}</b><small>${from(c.chat)} · ${ago(c.at)}</small></span>${GO}</a></li>`).join('')}</ul>` : '<p class="dim">לא מצאתי שיחה כזאת.</p>';
+function chatsPage() { head('שיחות קודמות', { back: '#chat', small: 'פותחים, וממשיכים מכאן' }); main.innerHTML = `<div class="wrap"><label class="find"><span class="sr">חיפוש בשיחות</span><input id="findchat" type="search" autocomplete="off" enterkeyhint="search" placeholder="חיפוש בכל השיחות" value="${esc(drafts.get('findchat') ?? '')}"></label><div id="chatrows">${chatRows()}</div></div>`; loadChats(); }
+let asked = 0; async function loadChats() { const mine = ++asked; try { const r = await API({ do: 'chats', q: drafts.get('findchat') ?? '' }); if (mine !== asked) return; chats = r.chats; if ($('#chatrows')) $('#chatrows').innerHTML = chatRows(); } catch (e) { if (!fail(e) && $('#chatrows') && !chats) $('#chatrows').innerHTML = `<p class="dim">${NET}</p>`; } }
+function oldPage(id) { const t = oldTalk?.id === id ? oldTalk : null; head(t?.title ?? chats?.find(c => c.chat === id)?.title ?? 'שיחה', { back: '#chats', small: from(id) });
+  main.innerHTML = `<div class="wrap talk">${!t ? '<p class="dim">טוען…</p>' : `${t.more ? '<button class="btn" data-older>מה היה קודם</button>' : ''}<ul>${t.rows.map(r => r.who === 'bar' ? `<li class="me"><div class="words" dir="auto">${esc(r.text)}</div></li>` : `<li class="claude"><div class="words" dir="auto">${rich(r.text)}</div></li>`).join('')}</ul>`}</div>`; if (t) toEnd(); else loadOld(id); }
+async function loadOld(id, before) { try { const r = await API({ do: 'chat', chat: id, ...(before != null ? { before } : {}) }); const h = main.scrollHeight; oldTalk = { id, title: r.title || oldTalk?.title || 'שיחה', more: r.more, rows: before != null ? [...r.rows, ...oldTalk.rows] : r.rows }; if (at().id === id) { oldPage(id); if (before != null) main.scrollTop = main.scrollHeight - h; } } catch (e) { if (!fail(e) && at().id === id && oldTalk?.id !== id) main.innerHTML = AGAIN; else if (data) tell(NET); } }
+const AGAIN = `<div class="wrap">${empty(NET, '<button class="btn" data-do="reload">לנסות שוב</button>')}</div>`;
+
+/* ---------- projects ---------- */
+const plainWords = s => String(s ?? '').toLowerCase().replace(/["'׳״.,\-־]/g, '').replace(/\s+/g, ' ');
+const GROUPS = [['work', 'בעבודה', p => p.state !== 'paused' && !['price', 'delivery'].includes(p.stage)], ['price', 'הצעות מחיר', p => p.state !== 'paused' && p.stage === 'price'], ['delivery', 'נמסרו', p => p.state !== 'paused' && p.stage === 'delivery'], ['paused', 'עצורים', p => p.state === 'paused']];
+const waitsOn = p => data.decisions.some(d => d.project === p.id) || data.prices.some(x => x.project === p.id);
+const filmRow = p => { const w = waitsOn(p); return `<li><a href="#p${p.id}">${p.live && !w ? '<i class="pulse"></i>' : ''}<span class="tx"><b>${esc(p.name)}</b>${w ? '' : `<small><span data-now="${p.id}">${esc(p.now)}</span></small>`}<small class="when">${esc(data.stages[p.stage])}${p.due ? ` · ${esc(p.due)}` : ''}</small></span>${w ? '<b class="dot">מחכה לך</b>' : ''}${GO}</a></li>`; };
+function filmRows() { const words = plainWords(drafts.get('find')).split(' ').filter(Boolean), key = chosen.get('films') ?? 'work', all = words.length ? data.projects.filter(p => { const t = plainWords(`${p.name} ${p.client ?? ''} ${p.now} ${data.stages[p.stage]}`); return words.every(w => t.includes(w)); }) : data.projects.filter(GROUPS.find(g => g[0] === key)[2]);
+  return all.length ? `<ul class="rows box">${all.map(filmRow).join('')}</ul>` : empty(words.length ? 'לא מצאתי. אפשר לחפש לפי שם, לקוח או שלב.' : 'אין כאן פרויקטים כרגע.'); }
+function projects() { head('פרויקטים', { small: `${data.projects.length} פתוחים`, end: `<button class="icon" data-new aria-label="פרויקט חדש">${PLUS}</button>` });
+  main.innerHTML = `<div class="wrap"><label class="find"><span class="sr">חיפוש פרויקט</span><input id="find" type="search" autocomplete="off" enterkeyhint="search" placeholder="חיפוש לפי שם, לקוח או שלב" value="${esc(drafts.get('find') ?? '')}"></label>${drafts.get('find') ? '' : seg('films', GROUPS.map(([k, t, is]) => [k, t, data.projects.filter(is).length]))}<div id="found">${filmRows()}</div></div>`; }
+const newProject = () => openSheet('פרויקט חדש', `<form id="new" novalidate><label>שם הפרויקט<input id="name" maxlength="80" autocomplete="off" value="${esc(drafts.get('name') ?? '')}"></label><label>מה הלקוח ביקש<textarea id="what" maxlength="4000" rows="4">${esc(drafts.get('new') ?? '')}</textarea></label><p class="err" role="alert"></p><button class="btn main">לפתוח</button></form>`);
+
+const noteRow = (n, v) => `<li>${n.at_ms !== null ? (n.version === v?.id && (isFilm(v) || isSound(v)) && v.url ? `<button class="at" data-do="seek" data-ms="${n.at_ms}" aria-label="לנגן מ-${time(n.at_ms)}">${time(n.at_ms)}</button>` : `<span class="at">${time(n.at_ms)}</span>`) : '<span class="at">כללי</span>'}<p>${esc(n.text)}</p>${n.state === 'new' ? `<button class="link" data-do="unnote" data-id="${n.id}">למחוק</button>` : `<span class="sign">${n.state === 'done' ? '✅' : '❌'}<span class="sr">${n.state === 'done' ? 'טופלה' : 'לא בוצעה'}</span></span>`}<small>${n.version !== v?.id && n.item ? `${esc(n.item)}. ` : ''}${n.state === 'new' ? 'עוד לא טופלה' : n.state === 'done' ? `טופלה${n.fixed_n ? ` בגרסה ${n.fixed_n}` : ''}${n.answer ? `: ${esc(n.answer)}` : ''}` : `לא בוצעה: ${esc(n.answer)}`}</small></li>`;
+const writeButton = v => `<button class="btn" data-do="write">${v.url && (isFilm(v) || isSound(v)) ? 'הערה על הרגע הזה' : 'לכתוב הערה'}</button>`;
+const seekTo = (play, s) => { const go = () => { play.currentTime = s; }; if (play.readyState) go(); else play.addEventListener('loadedmetadata', go, { once: true }); }; // Safari forgets a second that is set too early
+const shown = id => { const all = data.versions.filter(v => v.project === id); return all.find(x => x.id === picked) ?? all.filter(v => ask(v.id)).at(-1) ?? all.find(x => x.type) ?? all[0]; };
+const WHO = { claude: 'Claude', step: 'Claude עובד', mac: 'Claude Code', web: 'Claude Web' };
+const threadRow = x => x.who === 'bar' ? `<li class="me"><div class="words" dir="auto">${esc(x.text)}</div>${x.detail ? `<small class="via">${esc(x.detail)}</small>` : ''}</li>` : x.who === 'claude' ? `<li class="claude"><div class="words" dir="auto">${rich(x.text)}</div>${x.detail ? `<p class="dim text">${esc(x.detail)}</p>` : ''}</li>` : `<li class="note">${x.detail ? `<details><summary>${esc(x.text)}</summary><p class="text">${esc(x.detail)}</p></details>` : esc(x.text)}<small> ${WHO[x.who]} · ${ago(x.at)}</small></li>`;
+const threadHtml = id => { const t = threads.get(id), sent = pending.filter(p => p.project === id); return !t ? '<li class="dim">טוען את השיחה…</li>' : `${t.map(threadRow).join('') || '<li class="empty">כתוב לי מה עושים בפרויקט הזה.</li>'}${sent.map(bubble).join('')}${film(id)?.live && !waitsOn(film(id)) ? '<li class="thinking" role="status"><span class="sr">Claude עובד</span><i></i><i></i><i></i></li>' : ''}`; };
+async function loadTalk(id) { let r; try { r = await API({ do: 'thread', project: id }); } catch (e) { if (!fail(e) && $('#thread') && at().id === id && !threads.has(id)) $('#thread').innerHTML = `<li>${NET}</li><li><button class="btn" data-do="reload">לנסות שוב</button></li>`; return; } const same = JSON.stringify(threads.get(id)) === JSON.stringify(r.thread); threads.set(id, r.thread); const box = $('#thread'); if (box && !same && at().id === id) { const end = nearEnd(); box.innerHTML = threadHtml(id); if (end) toEnd(); } }
+const projectTab = id => chosen.get(`p${id}`) ?? (data.versions.some(v => v.project === id) || data.prices.some(x => x.project === id) ? 'new' : 'talk');
+let viewing = null; function project(id) {
+  const p = film(id); if (!p) { head('הפרויקט לא נמצא', { back: '#projects' }); main.innerHTML = `<div class="wrap">${empty('אולי הוא כבר נסגר.')}</div>`; return; }
+  const tab = projectTab(id); chosen.set(`p${id}`, tab); const all = data.versions.filter(v => v.project === id), v = shown(id), d = v && ask(v.id), notes = data.notes.filter(n => n.project === id), mine = notes.filter(n => n.version === v?.id), other = notes.filter(n => n.version !== v?.id), openOther = other.filter(n => n.state === 'new'), newer = v && all.find(x => x.what === v.what && x.scene === v.scene && x.n > v.n), files = data.files.filter(f => f.project === id), pr = data.prices.filter(x => x.project === id && p.state === 'active');
+  viewing = v?.id ?? null; head(p.name, { back: '#projects', small: `<span data-now="${p.id}">${esc(p.now)}</span>` });
+  const top = `<div class="wrap tight stick">${seg(`p${id}`, [['new', 'תוצרים', (d ? 1 : 0) + pr.length], ['talk', 'שיחה'], ['info', 'פרטים']])}</div>`;
+  if (tab === 'talk') { main.innerHTML = `${top}<div class="wrap talk"><ul id="thread" aria-live="polite">${threadHtml(id)}</ul></div>`; toEnd(); loadTalk(id); return; }
+  if (tab === 'info') { main.innerHTML = `${top}<div class="wrap"><section class="card">${p.trouble ? `<p class="hot">${esc(p.trouble)}</p>` : ''}<div>${stageLine(p)}</div>${[p.money && `<p${p.over ? ' class="hot"' : ''}>${esc(p.money)}</p>`, p.due && `<p>${esc(p.due)}</p>`, p.updated && `<p class="dim">עודכן ${esc(p.updated)}</p>`].filter(Boolean).join('')}
+      <div class="acts"><button class="btn" data-do="state" data-id="${p.id}" data-value="${p.state === 'paused' ? 'go' : 'stop'}">${p.state === 'paused' ? 'להמשיך את הפרויקט' : 'לעצור את הפרויקט'}</button>${p.stuck && p.state === 'active' ? `<button class="btn" data-do="retry" data-id="${p.id}">לנסות שוב</button>${p.failed ? `<button class="btn" data-do="drop" data-id="${p.id}">לוותר על זה</button>` : ''}` : ''}</div></section>
+      ${files.length ? `<section><h2>קבצים</h2><ul class="rows box">${files.map(f => `<li>${f.url ? `<a target="_blank" rel="noopener" href="${esc(f.url)}"><span class="tx"><b dir="auto">${esc(f.title)}</b><small>${esc(f.type)}</small></span>${GO}</a>` : `<div><span class="tx"><b>${esc(f.title)}</b></span></div>`}</li>`).join('')}</ul></section>` : ''}
+      ${other.some(n => n.state !== 'new') ? `<section><h2>הערות שטופלו</h2><ul class="says">${other.filter(n => n.state !== 'new').map(n => noteRow(n, v)).join('')}</ul></section>` : ''}</div>`; return; }
+  main.innerHTML = `${top}${v?.type ? `<div class="view">${!v.url && pulling ? '<p class="none">טוען…</p>' : !v.url ? '<p class="none">הקובץ לא נטען. <button class="link" data-do="reload">לנסות שוב</button></p>' : isFilm(v) ? `<video id="play" src="${esc(v.url)}"${v.poster ? ` poster="${esc(v.poster)}"` : ''} controls playsinline preload="metadata" aria-label="${esc(`${p.name}, ${v.item}`)}"></video>` : isSound(v) ? `<audio id="play" src="${esc(v.url)}" controls preload="metadata" aria-label="${esc(v.item)}"></audio>` : `<img src="${esc(v.url)}" alt="${esc(`${p.name}, ${v.item}`)}">`}<div class="marks" id="marks" aria-hidden="true" hidden></div></div>` : ''}
+    <div class="wrap">${pr.map(x => price(x)).join('')}
+    ${v ? `<section class="card" data-card="${esc(d?.id ?? '')}"><h2>${esc(v.item)}</h2>${newer ? `<p class="hot">יש גרסה חדשה יותר. <button class="link" data-do="pick" data-id="${newer.id}">לעבור אליה</button></p>` : ''}${says(v)}${p.state === 'paused' && p.waiting ? '<p class="hot">הפרויקט עצור. ההחלטה תחזור לכאן כשתמשיך אותו, תחת "פרטים".</p>' : ''}${d ? answers(d) : v.answer && v.answer !== 'note' ? `<p>✅ ענית: ${esc(v.chose ?? 'מאשר')}${v.decision ? ` <button class="link" data-do="undo" data-id="${esc(v.decision)}">לבטל</button>` : ''}</p>` : v.answer === 'note' ? '<p class="dim">כתבת הערות, אז הגרסה הבאה תישאל שוב.</p>' : ''}<div id="writebox">${writeButton(v)}</div></section>` : empty('עוד אין מה לראות כאן. כשתהיה גרסה ראשונה, היא תופיע במקום הזה.')}
+    ${mine.length ? `<section><h2>ההערות שלך לגרסה הזאת</h2><ul class="says">${mine.sort((a, b) => (a.at_ms ?? -1) - (b.at_ms ?? -1)).map(n => noteRow(n, v)).join('')}</ul></section>` : ''}
+    ${openOther.length ? `<section><h2>הערות אחרות שעוד לא טופלו</h2><ul class="says">${openOther.map(n => noteRow(n, v)).join('')}</ul></section>` : ''}
+    ${all.length > 1 ? `<section><h2>כל הגרסאות</h2><ul class="rows box">${all.map(x => `<li><button data-do="pick" data-id="${x.id}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="tx"><b>${esc(x.item)}</b><small>${x.id === v.id ? 'מוצגת עכשיו' : x.answer && x.answer !== 'note' ? 'אישרת' : ask(x.id) ? 'מחכה לך' : ''}</small></span>${GO}</button></li>`).join('')}</ul></section>` : ''}</div>`;
+  const play = $('#play'); if (!play) return;
+  play.onloadedmetadata = () => { const a = mine.filter(n => n.at_ms !== null); if (!a.length || !Number.isFinite(play.duration)) return; const m = $('#marks'); m.innerHTML = a.map(n => `<i${n.state === 'done' ? ' class="ok"' : ''}></i>`).join(''); [...m.children].forEach((el, i) => el.style.setProperty('--p', `${Math.min(100, a[i].at_ms / play.duration / 10)}%`)); m.hidden = false; };
+  play.onerror = async () => { const now = play.currentTime; if (Date.now() - loadedAt > 5 * 6e4) try { await pull(true); const url = data.versions.find(x => x.id === v.id)?.url; if (url && play.isConnected) { play.src = url; seekTo(play, now); } return; } catch (e) { if (fail(e)) return; } if (play.isConnected) $('.view').innerHTML = '<p class="none">הקובץ לא נטען. <button class="link" data-do="reload">לנסות שוב</button></p>'; };
+}
+function write() { // holds the second he stopped at, and keeps his words if sending fails
+  const play = $('#play'), v = shown(at().id), key = `v${v.id}`, ms = play ? Math.round(play.currentTime * 1000) : null, fresh = play && !ms && !play.played.length; play?.pause();
+  $('#writebox').innerHTML = `<form id="note" data-version="${v.id}"${ms === null ? '' : ` data-ms="${ms}"`} novalidate><label for="say">${ms === null || fresh ? 'מה לתקן' : `מה לתקן ב-${time(ms)}`}<textarea id="say" maxlength="4000" rows="3">${esc(drafts.get(key) ?? '')}</textarea></label>${ms === null ? '' : `<label for="whole"><span class="sr">על מה ההערה</span><select id="whole"><option value="">רק ברגע הזה</option><option value="1"${fresh ? ' selected' : ''}>${isSound(v) ? 'בכל הקטע' : 'בכל הסרטון'}</option></select></label>`}<p class="err" role="alert"></p><div class="acts"><button class="btn main">לשמור הערה</button><button type="button" class="btn" data-do="close">סגירה</button></div></form>`;
+  $('#say').focus(); }
+
+/* ---------- leads: only as many as he may send now. He writes from his own phone; the page only opens the chat with the words ready ---------- */
+const reach = (l, text) => l.phone ? `<a class="btn main" target="_blank" rel="noopener" href="https://wa.me/${encodeURIComponent(l.phone)}?text=${encodeURIComponent(text)}">לפתוח בוואטסאפ</a>` : `<a class="btn main" target="_blank" rel="noopener" data-copy="${esc(text)}" href="https://www.instagram.com/${encodeURIComponent(l.handle)}/">להעתיק ולפתוח את הפרופיל</a>`;
+const about = note => note.split('|').map(x => x.trim()).filter(Boolean).map(x => { const u = x.match(/https?:\/\/[^\s|]+/), words = u ? x.replace(u[0], '').replace(/[:\s]+$/, '') : x; return `<li>${esc(words)}${u ? ` <a class="link" target="_blank" rel="noopener noreferrer" href="${esc(u[0])}">${esc(u[0].replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>` : ''}</li>`; }).join('');
+const lbtn = (l, v, t, c = '') => `<button class="btn ${c}" data-lead="${l.id}" data-value="${v}">${t}</button>`;
+const newLead = l => `<article class="card" data-card="l${l.id}"><h3>${esc(l.name)}<small>${esc([l.niche, l.place].filter(Boolean).join('. '))}</small></h3><p class="quote" dir="auto">${esc(l.msg)}</p><div class="acts">${reach(l, l.msg)}${lbtn(l, 'sent', 'שלחתי')}${lbtn(l, 'skip', 'לא מתאים')}${lbtn(l, 'dead', 'לא קיים')}</div><details><summary>${{ wa_link: 'נבדק: המספר מקושר לוואטסאפ באתר שלהם', phone: 'נבדק: המספר מופיע באתר שלהם', ig_link: 'נבדק: החשבון מקושר מהאתר שלהם' }[l.proof] ?? 'למה הוא ברשימה'}</summary><ul class="about">${about(l.note ?? '')}</ul></details></article>`;
+const openLead = l => `<article class="card" data-card="l${l.id}"><h3>${esc(l.name)}<small>${esc([l.niche, l.state === 'answered' ? `ענה ${l.when}` : `ענית ${l.when}`].filter(Boolean).join('. '))}</small></h3>${l.reply ? `<p class="quote them" dir="auto">${esc(l.reply)}</p>` : ''}${l.state === 'answered' ? (l.draft ? `${l.why ? `<p class="dim">${esc(l.why)}</p>` : ''}<p class="quote" data-draft dir="auto">${esc(l.draft)}</p>` : `<p class="dim">${l.draft_state ? 'מכין לך תשובה. היא תופיע כאן בעוד כמה דקות.' : 'אין עדיין תשובה מוכנה.'}</p>`) : ''}
+  <div class="acts">${l.state === 'answered' && l.draft ? (l.channel === 'mail' ? (['want', 'replying'].includes(l.mail_state) ? '<p class="dim">התשובה בדרך אליהם.</p>' + (l.mail_state === 'want' ? lbtn(l, 'unsend', 'לעצור') : '') : lbtn(l, 'send', 'לשלוח את התשובה במייל', 'main')) : reach(l, l.draft)) : ''}${l.state === 'answered' ? lbtn(l, 'done', 'עניתי') : ''}${lbtn(l, 'project', 'לפתוח פרויקט')}${lbtn(l, 'no', 'לא מתקדם')}</div><details><summary>מה כתבתי לו</summary><p class="quote" dir="auto">${esc(l.msg)}</p></details></article>`;
+const until = t => { const m = Math.ceil((Date.parse(t) - Date.now()) / 6e4), d = new Date(t); return m < 60 ? `בעוד ${m <= 1 ? 'דקה' : `${m} דקות`}` : `${d.toDateString() === new Date().toDateString() ? 'היום' : 'מחר'} ב-${hour(d)}`; };
+function channel(key, title) { const c = line.channels[key]; return `<p class="dim">${c.waiting === 1 ? 'אחד מחכה' : `${c.waiting} מחכים`}. ביממה האחרונה: ${c.today} מתוך ${c.max}.</p>${c.held || (c.waiting && !c.slots) ? `<div class="card"><p>${c.held ? 'השליחה עצורה' : 'הגעת לקצב הבטוח'}. אפשר להמשיך ${until(c.next)}.</p>${c.held ? `<button class="btn" data-hold="${key}" data-off="1">להמשיך עכשיו</button>` : ''}</div>` : c.cards.length ? c.cards.map(newLead).join('') : empty('אין חדשים כרגע. החיפוש רץ לבד כל בוקר.')}${c.held ? '' : `<button class="link" data-hold="${key}">${title} חסם אותי, לעצור ליממה</button>`}`; }
+function mails() { const m = line.mail; if (!m?.on) return empty('המייל לא מחובר.'); // they go out by themselves. He can take one off, and can stop everything
+  const one = (l, off) => `<article class="card" data-card="l${l.id}"><h3>${esc(l.name)}<small dir="ltr">${esc(l.email)}</small></h3><details><summary dir="auto">${esc(l.subject)}</summary><p class="quote" dir="auto">${esc(l.msg)}</p>${l.note ? `<ul class="about">${about(l.note)}</ul>` : ''}</details>${off ? `<div class="acts">${lbtn(l, 'skip', 'לא לשלוח')}</div>` : ''}</article>`;
+  return `<p class="dim">${m.waiting} מחכים. ביממה האחרונה יצאו לבד: ${m.today} מתוך ${m.max}.</p>${m.stop ? `<div class="card"><p class="hot">${esc(m.stop)}</p><button class="btn main" data-mail="1" data-off="1">להמשיך לשלוח</button></div>` : ''}${m.next.length ? `<section><h2>הבאים בתור</h2>${m.next.map(l => one(l, true)).join('')}</section>` : ''}${m.sent.length ? `<details><summary>מה כבר יצא</summary>${m.sent.map(l => one(l)).join('')}</details>` : ''}${m.stop ? '' : '<button class="link" data-mail="1">לעצור את המיילים</button>'}`; }
+function leadsPage() {
+  head('לידים', { small: line ? (line.search.wanted || line.search.last?.running ? 'מחפש חדשים עכשיו' : line.search.last ? `חיפוש אחרון: ${esc(line.search.last.when)}` : '') : '', end: line && !line.search.wanted && !line.search.last?.running ? `<button class="icon" data-search="1" aria-label="לחפש עוד לידים עכשיו">${icon('M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20')}</button>` : '' });
+  if (!line) { main.innerHTML = '<div class="wrap"><p class="dim">טוען…</p></div>'; return; }
+  const his = line.open.filter(l => l.state === 'answered'), theirs = line.open.filter(l => l.state === 'talk'), c = line.channels; if (!chosen.has('leads')) chosen.set('leads', his.length ? 'open' : 'wa'); const t = chosen.get('leads');
+  main.innerHTML = `<div class="wrap">${seg('leads', [['open', 'ענו', his.length], ['wa', 'וואטסאפ', c.wa.waiting], ['ig', 'אינסטגרם', c.ig.waiting], ['mail', 'מייל', line.mail?.waiting]])}
+    ${t === 'open' ? `${his.map(openLead).join('') || empty('אף אחד לא מחכה לתשובה ממך.')}<button class="btn" data-answered>מישהו ענה לי</button>${theirs.length ? `<section><h2>בשיחה, מחכים להם</h2>${theirs.map(openLead).join('')}</section>` : ''}` : t === 'mail' ? mails() : channel(t, t === 'wa' ? 'וואטסאפ' : 'אינסטגרם')}</div>`; }
+const answeredSheet = () => openSheet('מישהו ענה לי', `<p class="dim">הכי מהיר: לצרף צילום מסך של השיחה בלשונית "שיחה". אפשר גם כאן:</p><form id="answered" novalidate><label>מי ענה<input id="who" list="names" autocomplete="off" value="${esc(drafts.get('who') ?? '')}"></label><datalist id="names">${line.sent.map(l => `<option value="${esc(l.name)}">${esc(l.at)}</option>`).join('')}</datalist><label>מה כתבו<textarea id="they" maxlength="4000" rows="4">${esc(drafts.get('they') ?? '')}</textarea></label><p class="err" role="alert"></p><button class="btn main">להכין תשובה</button></form>`);
+async function loadLeads() { let l; try { l = await API({ do: 'leads' }); } catch (e) { if (!fail(e) && !line && at().page === 'leads') main.innerHTML = `<div class="wrap">${empty('הרשימה לא נטענה.', '<button class="btn" data-do="reload">לנסות שוב</button>')}</div>`; return; } const same = JSON.stringify(l) === JSON.stringify(line); line = l; keepCopy(); if ((!same || !$('.seg')) && at().page === 'leads') { const y = main.scrollTop, open = new Set([...main.querySelectorAll('[data-card] details[open]')].map(x => x.closest('[data-card]').dataset.card)); leadsPage(); main.querySelectorAll('[data-card]').forEach(c => { if (open.has(c.dataset.card)) c.querySelector('details').open = true; }); main.scrollTop = y; calm = Date.now() + 900; } }
+
+/* ---------- notifications ---------- */
+const APP = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, PHONE = /iPhone|iPad/.test(navigator.userAgent); let ringing = null, worker = null, asking = false;
+const canRing = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const bell = () => !data?.push ? '' : PHONE && !APP ? '<p>כדי לקבל התראות: כפתור השיתוף ב-Safari, ואז "הוספה למסך הבית". פותחים משם, וחוזרים לכאן.</p>' : !canRing() ? '<p class="dim">הדפדפן הזה לא תומך בהתראות.</p>' : Notification.permission === 'denied' ? '<p>ההתראות חסומות בהגדרות הטלפון, תחת הסטודיו.</p>' : ringing ? '<p>התראות פועלות במכשיר הזה.</p><button class="btn" data-bell="off">לכבות</button>' : '<p>אקפיץ לך כשיש תשובה, כשמשהו מחכה לך וכשליד ענה.</p><button class="btn main" data-bell="on">להפעיל התראות</button>';
+const settings = () => openSheet('הגדרות', `<section id="bell">${bell()}</section><ul class="rows"><li><a href="./"><span class="tx"><b>הכסף של הבית</b></span>${GO}</a></li><li><button data-out><span class="tx"><b>יציאה מהמכשיר הזה</b></span></button></li></ul>`);
+const drawBell = () => { if ($('#bell')) $('#bell').innerHTML = bell(); };
+const keyOf = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), ids = s => { const j = s.toJSON(); return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }; };
+const up = () => worker ??= (async () => { // Safari sometimes registers the worker and never starts it. Then it is taken off and registered again
+  for (let i = 0; i < 3; i++) { const r = await within(navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }), 8000); for (let t = 0; t < 80 && !r.active; t++) await wait(100); if (r.active) return r; await within(r.unregister(), 3000).catch(() => {}); }
+  throw Object.assign(new Error(), { name: 'NeverActive' }); })().catch(e => { worker = null; throw e; });
+async function listen() { if (!('serviceWorker' in navigator) || S.demo) return; try { const r = await up(); if (!canRing()) return; const s = await r.pushManager.getSubscription(); if (s && Notification.permission === 'granted' && !asking) { asking = true; try { const a = await API({ do: 'push_here', ...ids(s) }); ringing = a.saved ? s : null; if (a.said) tell(a.said); } finally { asking = false; } } drawBell(); } catch { /* the page works without it */ } }
 async function ring(on) {
   if (!on) { const s = ringing; if (!s) return; await act({ do: 'push_off', endpoint: s.endpoint }); await s.unsubscribe().catch(() => {}); ringing = null; return drawBell(); }
   if (await Notification.requestPermission() !== 'granted') { tell('בלי אישור בטלפון אין התראות.'); return drawBell(); } // asked first, while the press still counts
-  tell('מפעיל, זה לוקח כמה שניות…', null, true);
-  let s, step = 'worker'; try { const r = await up(); step = 'subscribe'; s = await within(r.pushManager.getSubscription(), 5000) ?? await within(r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(data.push) }), 20000); }
-  catch (e) { S.load('studio-page', { do: 'push_stuck', step, why: e.name }).catch(() => {}); return tell('הטלפון לא הפעיל את ההתראות. סגור את האפליקציה לגמרי, פתח אותה ונסה שוב.'); }
-  if (await act({ do: 'push_on', ...ids(s) })) ringing = s; else await s.unsubscribe().catch(() => {}); drawBell();
-}
-navigator.serviceWorker?.addEventListener('message', e => { if (/^#(?:p\d+|leads)?$/.test(e.data?.go ?? '')) { location.hash = e.data.go; if (data) refresh(true).catch(() => {}); } });
+  tell('מפעיל, זה לוקח כמה שניות…', null, true); let s, step = 'worker';
+  try { const r = await up(); step = 'subscribe'; s = await within(r.pushManager.getSubscription(), 5000) ?? await within(r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyOf(data.push) }), 20000); } catch (e) { API({ do: 'push_stuck', step, why: e.name }).catch(() => {}); return tell('הטלפון לא הפעיל את ההתראות. סגור את האפליקציה לגמרי, פתח אותה ונסה שוב.'); }
+  if (await act({ do: 'push_on', ...ids(s) })) ringing = s; else await s.unsubscribe().catch(() => {}); drawBell(); }
 
-// Leads. Only as many cards as he may send now. He writes from his own phone; the page only opens the chat with the words ready.
-let line = null;
-const leadCard = () => { const l = data.leads, n = l.wa + l.ig, bits = [l.answered && `${l.answered === 1 ? 'אחד ענה ומחכה' : `${l.answered} ענו ומחכים`} לתשובה ממך`, n && `${n === 1 ? 'אחד חדש מחכה' : `${n} חדשים מחכים`} להודעה`].filter(Boolean); return `<section><h2>לידים</h2><ul class="films"><li><a href="#leads"><b>${esc(bits[0] ?? 'אין לידים שמחכים')}</b>${GO}${bits[1] ? `<small>${esc(bits[1])}</small>` : ''}</a></li></ul></section>`; };
-const reach = (l, text) => l.phone ? `<a class="btn main" target="_blank" rel="noopener" href="https://wa.me/${encodeURIComponent(l.phone)}?text=${encodeURIComponent(text)}">לפתוח בוואטסאפ</a>` : `<a class="btn main" target="_blank" rel="noopener" data-copy="${esc(text)}" href="https://www.instagram.com/${encodeURIComponent(l.handle)}/">להעתיק ולפתוח את הפרופיל</a>`;
-const answerMail = l => ['want', 'replying'].includes(l.mail_state) ? '<p class="dim">התשובה בדרך אליהם.</p>' : `<button class="btn main" data-lead="${l.id}" data-value="send">לשלוח את התשובה במייל</button>`;
-const about = note => note.split('|').map(x => x.trim()).filter(Boolean).map(x => { const u = x.match(/https?:\/\/[^\s|]+/); const words = u ? x.replace(u[0], '').replace(/[:\s]+$/, '') : x; return `<li>${esc(words)}${u ? ` <a class="link" target="_blank" rel="noopener noreferrer" href="${esc(u[0])}">${esc(u[0].replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>` : ''}</li>`; }).join('');
-const newLead = l => `<article class="lead"><h3>${esc(l.name)}<small>${esc([l.niche, l.place].filter(Boolean).join('. '))}</small></h3><p class="words" dir="auto">${esc(l.msg)}</p>
-  <div class="acts">${reach(l, l.msg)}<button class="btn" data-lead="${l.id}" data-value="sent">שלחתי</button><button class="btn" data-lead="${l.id}" data-value="skip">לא מתאים</button><button class="btn" data-lead="${l.id}" data-value="dead">לא קיים</button></div><p class="dim">${{ wa_link: 'נבדק: המספר הזה מקושר לוואטסאפ באתר שלהם.', phone: 'נבדק: המספר מופיע באתר שלהם. לא ידוע אם יש עליו וואטסאפ.', ig_link: 'נבדק: החשבון מקושר מהאתר שלהם.' }[l.proof] ?? ''}</p>${l.note ? `<details><summary>למה הוא ברשימה</summary><ul class="about">${about(l.note)}</ul></details>` : ''}</article>`;
-const openLead = l => `<article class="lead"><h3>${esc(l.name)}<small>${esc([l.niche, l.state === 'answered' ? `ענה ${l.when}` : `ענית ${l.when}`].filter(Boolean).join('. '))}</small></h3>
-  ${l.reply ? `<p class="words them" dir="auto">${esc(l.reply)}</p>` : ''}${l.state === 'answered' ? (l.draft ? `${l.why ? `<p>${esc(l.why)}</p>` : ''}<p class="words" dir="auto">${esc(l.draft)}</p>` : `<p class="dim">${l.draft_state ? 'מכין לך תשובה. היא תופיע כאן בעוד כמה דקות.' : 'אין עדיין תשובה מוכנה.'}</p>`) : ''}
-  <div class="acts">${l.state === 'answered' && l.draft ? (l.channel === 'mail' ? answerMail(l) : reach(l, l.draft)) : ''}${l.state === 'answered' ? `<button class="btn" data-lead="${l.id}" data-value="done">עניתי</button>` : ''}<button class="btn" data-lead="${l.id}" data-value="project">לפתוח פרויקט</button><button class="btn" data-lead="${l.id}" data-value="no">לא מתקדם</button></div>
-  <details><summary>מה כתבתי לו</summary><p class="words" dir="auto">${esc(l.msg)}</p></details></article>`;
-const until = at => { const m = Math.ceil((Date.parse(at) - Date.now()) / 6e4), d = new Date(at), t = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); return m < 60 ? `בעוד ${m <= 1 ? 'דקה' : `${m} דקות`}` : `${d.toDateString() === new Date().toDateString() ? 'היום' : 'מחר'} ב-${t}`; };
-function channel(key, title) { const c = line.channels[key];
-  return `<section class="wide"><h2>${title}<small>${c.waiting === 1 ? 'אחד מחכה' : `${c.waiting} מחכים`}. ביממה האחרונה: ${c.today} מתוך ${c.max}</small></h2>
-    ${c.held || (c.waiting && !c.slots) ? `<p class="hot">${c.held ? 'השליחה עצורה' : 'הגעת לקצב הבטוח'}. אפשר להמשיך ${until(c.next)}.</p>${c.held ? `<button class="btn" data-hold="${key}" data-off="1">להמשיך עכשיו</button>` : ''}` : c.cards.length ? c.cards.map(newLead).join('') : '<p class="dim">אין חדשים. החיפוש רץ לבד כל בוקר, עד שיש 30 ליום.</p>'}
-    ${c.held ? '' : `<button class="link" data-hold="${key}">${title} חסם אותי, לעצור ליממה</button>`}</section>`; }
-// Mails go out by themselves. Here he sees what leaves next, can take one off, and can stop everything.
-function mails() { const m = line.mail; if (!m?.on) return '';
-  const one = (l, off) => `<article class="lead"><h3>${esc(l.name)}<small>${esc([l.niche, l.place].filter(Boolean).join('. '))}</small></h3><p class="dim" dir="ltr">${esc(l.email)}</p><details><summary>${esc(l.subject)}</summary><p class="words" dir="auto">${esc(l.msg)}</p>${l.note ? `<ul class="about">${about(l.note)}</ul>` : ''}</details>${off ? `<div class="acts"><button class="btn" data-lead="${l.id}" data-value="skip">לא לשלוח</button></div>` : ''}</article>`;
-  return `<section class="wide"><h2>מייל<small>${m.waiting === 1 ? 'אחד מחכה' : `${m.waiting} מחכים`}. ביממה האחרונה יצאו לבד: ${m.today} מתוך ${m.max}</small></h2>
-    ${m.stop ? `<p class="hot">${esc(m.stop)}</p><button class="btn main" data-mail="1" data-off="1">להמשיך לשלוח</button>` : `<p>יוצאים לבד מ-<span dir="ltr">${esc(m.from)}</span> עם החתימה שלך, בשעות העבודה שלהם.</p>`}
-    ${m.next.length ? `<h3>הבאים בתור</h3>${m.next.map(l => one(l, true)).join('')}` : ''}${m.sent.length ? `<details><summary>מה כבר יצא</summary>${m.sent.map(l => one(l)).join('')}</details>` : ''}
-    ${m.stop ? '' : '<button class="link" data-mail="1">לעצור את המיילים</button>'}</section>`; }
-function leadsPage() {
-  document.title = 'לידים · הסטודיו'; if (!line) { main.innerHTML = '<div class="wrap stack"><section><h1 tabindex="-1">לידים</h1><p class="dim">טוען…</p></section></div>'; return; }
-  const his = line.open.filter(l => l.state === 'answered'), theirs = line.open.filter(l => l.state === 'talk'), s = line.search, found = drafts.get('who') ?? '';
-  main.innerHTML = `<div class="wrap stack leads"><section class="wide"><h1 tabindex="-1">${his.length ? (his.length === 1 ? 'ליד אחד מחכה לתשובה ממך' : `${his.length} לידים מחכים לתשובה ממך`) : 'לידים'}</h1>${his.map(openLead).join('')}</section>
-    <section class="wide"><h2>מישהו ענה?</h2><p class="dim">הכי מהיר: לשלוח לבוט צילום מסך של השיחה, בלי לכתוב כלום. אפשר גם כאן:</p><form class="new" id="answered" novalidate>
-      <label for="who">מי ענה<input id="who" list="names" autocomplete="off" value="${esc(found)}"></label><datalist id="names">${line.sent.map(l => `<option value="${esc(l.name)}">${esc(l.at)}</option>`).join('')}</datalist>
-      <label for="they">מה כתבו<textarea id="they" maxlength="4000">${esc(drafts.get('they') ?? '')}</textarea></label><p class="err" role="alert"></p><button class="btn main">להכין תשובה</button></form></section>
-    ${channel('wa', 'וואטסאפ')}${channel('ig', 'אינסטגרם')}${mails()}
-    ${theirs.length ? `<section class="wide"><h2>בשיחה, מחכים להם</h2>${theirs.map(openLead).join('')}</section>` : ''}
-    <section class="wide"><h2>החיפוש</h2><p>${s.wanted || s.last?.running ? 'מחפש עכשיו.' : s.last ? `החיפוש האחרון: ${esc(s.last.when)}.` : 'עוד לא היה חיפוש מכאן.'}</p>${!s.last?.running && s.last?.said ? `<p class="found">${esc(s.last.said)}</p>` : ''}${s.wanted || s.last?.running ? '' : '<button class="btn" data-search="1">לחפש עוד עכשיו</button>'}</section>
-    <a class="link" href="#">לכל הפרויקטים</a></div>`;
-}
-async function loadLeads() { try { line = await S.load('studio-page', { do: 'leads' }); } catch (e) { if (!fail(e) && !line && onLeads()) main.innerHTML = '<div class="wrap stack"><section><h1 tabindex="-1">לידים</h1><p>הרשימה לא נטענה.</p><button class="btn" data-do="reload">לנסות שוב</button></section></div>'; return; } if (onLeads() && !document.activeElement?.closest?.('form')) { const y = scrollY; leadsPage(); scrollTo(0, y); } }
+/* ---------- the frame: tabs, the writing box, and drawing a screen ---------- */
+function badges() { if (!data) return; const n = waits().length + prices().length, fresh = desk.rows.filter(r => r.id > seenId && r.who !== 'bar' && r.via === 'app').length, [h, c, , l] = tabs.querySelectorAll('.i>b');
+  for (const [el, k, t] of [[h, n, 'מחכים לך'], [c, fresh, 'חדשים'], [l, data.leads.answered, 'ענו']]) { el.hidden = !k; el.innerHTML = k ? `${k}<span class="sr"> ${t}</span>` : ''; } document.title = n ? `(${n}) הסטודיו` : 'הסטודיו'; const all = n + fresh + data.leads.answered; (all ? navigator.setAppBadge?.(all) : navigator.clearAppBadge?.())?.catch?.(() => {}); }
+const files_ = new Map(); let bring = [], uploading = false;
+function setDock() { const p = at(), talk = p.page === 'project' && film(p.id) && projectTab(p.id) === 'talk', key = talk ? `c${p.id}` : ['home', 'chat'].includes(p.page) ? 'chat' : p.page === 'old' ? `o${p.id}` : ''; dock.hidden = !key; if (dock.dataset.key === key) return; files_.set(dock.dataset.key, bring); dock.dataset.key = key; bring = files_.get(key) ?? []; chips(); if (!key) return; msg.value = drafts.get(key) ?? ''; msg.placeholder = talk ? 'מה עושים בפרויקט הזה?' : p.page === 'old' ? 'להמשיך את השיחה הזאת מכאן' : p.page === 'home' ? 'מה עושים היום?' : 'לכתוב ל-Claude'; grow(); }
+function grow() { msg.dir = msg.value ? 'auto' : 'rtl'; msg.style.height = 'auto'; msg.style.height = `${Math.min(msg.scrollHeight, 160)}px`; $('#send').disabled = uploading || (!msg.value.trim() && !bring.length); }
+const chips = () => { const c = $('#chips'); c.hidden = !bring.length; c.innerHTML = bring.map((f, i) => `<li><span dir="auto">${esc(f.name)}</span><button type="button"${uploading ? ' disabled' : ''} data-chip="${i}" aria-label="להסיר את ${esc(f.name)}">×</button></li>`).join(''); };
+function show(moved) { const p = at(), y = main.scrollTop; ({ home, chat, chats: chatsPage, old: () => oldPage(p.id), projects, project: () => project(p.id), leads: leadsPage })[p.page](); tabs.hidden = false;
+  tabs.querySelectorAll('a').forEach(a => { const on = a.getAttribute('href').slice(1) === p.tab; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); setDock(); badges();
+  const bottom = p.page === 'chat' || p.page === 'old' || (p.page === 'project' && projectTab(p.id) === 'talk'); if (moved) { if (!bottom) main.scrollTop = places.get(location.hash) ?? 0; main.classList.remove('in'); void main.offsetWidth; main.classList.add('in'); $('h1')?.focus({ preventScroll: true }); if (p.page === 'leads') loadLeads(); } else if (!bottom) main.scrollTop = y; calm = Date.now() + (moved ? 350 : 900); }
+const typing = () => $('#note') || sheet.open || main.contains(document.activeElement?.closest?.('input,textarea,select')), watchingFilm = () => { const p = $('#play'); return p && (!p.paused || p.webkitDisplayingFullscreen || document.fullscreenElement); };
+const shape = d => JSON.stringify({ ...d, desk: 0, rev: 0, feed: 0, projects: d.projects.map(p => ({ ...p, now: 0, live: !!p.live, updated: 0 })), versions: d.versions.map(v => ({ ...v, url: !!v.url, poster: 0 })), files: d.files.map(f => ({ ...f, url: !!f.url })) });
+const keepCopy = () => S.remember({ v: 2, at: Date.now(), data: { ...data, desk: undefined }, rows: desk.rows.slice(-40), line });
+let behind = false; const settle = () => setTimeout(() => { if (behind && data && !typing() && !watchingFilm()) redraw(); }, 60);
+function redraw() { behind = false; const open = [...main.querySelectorAll('details')].map(x => x.open), play = $('#play'), sec = play?.currentTime, was = viewing; if (play?.played.length && at().page === 'project') picked = was; // a film he is in the middle of stays, with a line about the newer one
+  show(); main.querySelectorAll('details').forEach((x, i) => { if (open[i]) x.open = true; }); if (sec && $('#play') && was === viewing) seekTo($('#play'), sec); }
+let pulling = null; const pull = quiet => pulling ??= (async () => { try { // the whole picture again. Drawn only when something changed, and never while he writes or watches
+  const d = await S.load('studio-page'), old = data, same = old && shape(old) === shape(d); data = d; rev = d.rev; loadedAt = Date.now(); take(d.desk); keepCopy();
+  for (const p of d.projects) document.querySelectorAll(`[data-now="${p.id}"]`).forEach(el => { if (el.textContent !== p.now) el.textContent = p.now; });
+  pulling = null; if (!quiet && (!same || at().page === 'home') && !['chat', 'chats', 'old'].includes(at().page) && !(at().page === 'project' && projectTab(at().id) === 'talk')) { if (typing() || watchingFilm()) { behind = !same || behind; badges(); } else redraw(); } else badges();
+  if (at().page === 'project') loadTalk(at().id); if (at().page === 'leads' && !same) loadLeads(); } finally { pulling = null; } })();
+async function follow() { for (;;) { // one open question to the server: it answers the moment something is new
+  if (document.hidden || !data || !S.signedIn() || S.demo) { await wait(500); continue; } const t0 = Date.now();
+  try { const d = await API({ do: 'watch', after: desk.last, rev, busy: desk.busy }, { limit: 40000 }); $('body').classList.remove('off'); take(d); if (d.rev !== rev) { rev = d.rev; await pull(); } } catch (e) { if (!fail(e) && !document.hidden && navigator.onLine === false) $('body').classList.add('off'); await wait(3000); } if (Date.now() - t0 < 400) await wait(400); } }
 
-const noteRow = (n, v) => `<li>${n.at_ms !== null ? (n.version === v?.id && (isFilm(v) || isSound(v)) && v.url ? `<button class="at" data-do="seek" data-ms="${n.at_ms}" aria-label="לנגן מ-${time(n.at_ms)}">${time(n.at_ms)}</button>` : `<span class="at">${time(n.at_ms)}</span>`) : '<span class="at">כללי</span>'}
-  <p>${esc(n.text)}</p>${n.state === 'new' ? `<button class="link" data-do="unnote" data-id="${n.id}">למחוק<span class="sr"> את ההערה: ${esc(n.text.slice(0, 60))}</span></button>` : `<span class="sign">${n.state === 'done' ? '✅' : '❌'}<span class="sr">${n.state === 'done' ? 'טופלה' : 'לא בוצעה'}</span></span>`}
-  <small>${n.version !== v?.id && n.item ? `${esc(n.item)}. ` : ''}${n.state === 'new' ? 'עוד לא טופלה' : n.state === 'done' ? `טופלה${n.fixed_n ? ` בגרסה ${n.fixed_n}` : ''}${n.answer ? `: ${esc(n.answer)}` : ''}` : `לא בוצעה: ${esc(n.answer)}`}</small></li>`;
-const writeButton = v => `<button class="btn" data-do="write">${v.url && (isFilm(v) || isSound(v)) ? 'הערה כאן' : 'לכתוב הערה'}</button>`;
-const seekTo = (play, s) => { const go = () => { play.currentTime = s; }; if (play.readyState) go(); else play.addEventListener('loadedmetadata', go, { once: true }); }; // Safari forgets a second that is set too early
-// The talk of a project comes by itself, apart from the page, and keeps growing while he reads or writes.
-const threads = new Map(), WHO = { bar: 'אתה', claude: 'Claude', step: 'Claude עובד', mac: 'Claude Code', web: 'Claude Web' };
-const clock = at => { const d = new Date(at), t = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : `${d.getDate()}.${d.getMonth() + 1}, ${t}`; };
-const row = x => `<li class="${x.who}"><small>${WHO[x.who]} · ${clock(x.at)}</small><p>${esc(x.text)}</p>${x.detail ? `<p class="found">${esc(x.detail)}</p>` : ''}</li>`;
-const talkRows = id => { const t = threads.get(id); if (!t) return '<p class="dim">טוען את השיחה…</p>'; if (!t.length) return '<p class="dim">עוד לא נכתב כאן כלום.</p>'; const old = t.slice(0, -12);
-  return `${old.length ? `<details><summary>מה היה קודם (${old.length})</summary><ul>${old.map(row).join('')}</ul></details>` : ''}<ul>${t.slice(-12).map(row).join('')}</ul>`; };
-async function loadTalk(id) {
-  let r; try { r = await S.load('studio-page', { do: 'thread', project: id }); } catch (e) { if (!threads.has(id) && where() === id && $('#talk') && !fail(e)) $('#talk').innerHTML = '<p class="dim">השיחה לא נטענה. היא תיטען שוב לבד.</p>'; return; }
-  const same = JSON.stringify(threads.get(id)) === JSON.stringify(r.thread); threads.set(id, r.thread); const box = $('#talk'); if (same || where() !== id || !box) return;
-  const open = box.querySelector('details')?.open; box.innerHTML = talkRows(id); if (open && box.querySelector('details')) box.querySelector('details').open = true;
-}
-function page(id) {
-  const p = film(id); if (!p) { main.innerHTML = '<div class="wrap stack"><section><h1 tabindex="-1">הפרויקט לא נמצא</h1><p class="dim">אולי הוא כבר נסגר.</p><a class="link" href="#">לכל הפרויקטים</a></section></div>'; return; }
-  document.title = `${p.name} · הסטודיו`;
-  const all = data.versions.filter(v => v.project === id), waiting = all.filter(v => ask(v.id)), v = all.find(x => x.id === picked) ?? waiting.at(-1) ?? all.find(x => x.type) ?? all[0], d = v && ask(v.id);
-  const notes = data.notes.filter(n => n.project === id), mine = notes.filter(n => n.version === v?.id), other = notes.filter(n => n.version !== v?.id), openOther = other.filter(n => n.state === 'new'), newer = v && all.find(x => x.what === v.what && x.scene === v.scene && x.n > v.n);
-  main.innerHTML = `<div class="stage"><div class="wrap"><h1 tabindex="-1">${esc(p.name)}<small>${esc(data.stages[p.stage])}. <span data-now="${p.id}">${esc(p.now)}</span></small></h1>
-    ${v ? (v.type ? `<div class="view">${!v.url ? '<p class="none">הקובץ לא נטען. <button class="link" data-do="reload">לנסות שוב</button></p>' : isFilm(v) ? `<video id="play" src="${esc(v.url)}"${v.poster ? ` poster="${esc(v.poster)}"` : ''} controls playsinline preload="metadata" aria-label="${esc(`${p.name}, ${v.item}`)}"></video>` : isSound(v) ? `<audio id="play" src="${esc(v.url)}" controls preload="metadata" aria-label="${esc(v.item)}"></audio>` : `<img src="${esc(v.url)}" alt="${esc(`${p.name}, ${v.item}`)}">`}</div><div class="marks" id="marks" aria-hidden="true" hidden></div>` : '')
-      + `<div id="writebox">${writeButton(v)}</div>` : '<p class="none">עוד אין מה לראות כאן. כשתהיה גרסה ראשונה היא תופיע במקום הזה.</p>'}
-  </div></div>
-  <div class="wrap stack film"><div class="stack">
-    ${data.prices.filter(x => x.project === id && p.state === 'active').map(x => `<section class="now">${price(x)}</section>`).join('')}
-    ${v ? `<section class="now"><h2>${esc(v.item)}</h2>${newer ? `<p class="hot">יש גרסה חדשה יותר: ${esc(newer.item)}. <button class="link" data-do="pick" data-id="${newer.id}">לעבור אליה</button></p>` : ''}${says(v)}${p.state === 'paused' && p.waiting ? '<p class="hot">הפרויקט עצור, ויש בו החלטה שמחכה לך. היא תחזור לכאן כשתלחץ "להמשיך את הפרויקט".</p>' : ''}${d ? `${answers(d)}</div>` : v.answer && v.answer !== 'note' ? `<p>✅ ענית: ${esc(v.chose ?? 'מאשר')}${v.decision ? ` <button class="link" data-do="undo" data-id="${esc(v.decision)}">לבטל את התשובה</button>` : ''}</p>` : v.answer === 'note' ? '<p class="dim">כתבת הערות, אז הגרסה הבאה תישאל שוב.</p>' : ''}</section>` : ''}
-    ${mine.length ? `<section><h2>ההערות שלך לגרסה הזאת</h2><ul class="says">${mine.sort((a, b) => (a.at_ms ?? -1) - (b.at_ms ?? -1)).map(n => noteRow(n, v)).join('')}</ul></section>` : ''}
-    ${openOther.length ? `<section><h2>הערות אחרות שעוד לא טופלו</h2><ul class="says">${openOther.map(n => noteRow(n, v)).join('')}</ul></section>` : ''}
-    <section class="talk"><h2>השיחה עם Claude</h2><div id="talk">${talkRows(id)}</div>
-      <form id="chat" data-project="${p.id}" novalidate><label for="msg">מה לעשות עכשיו<textarea id="msg" maxlength="4000">${esc(drafts.get(`c${p.id}`) ?? '')}</textarea></label><label for="bring">לצרף הקלטה, תמונה, PDF או סרטון (עד 12MB)<input id="bring" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,audio/*,.ogg,.opus,.m4a,.mp3"></label><p class="err" role="alert"></p><button class="btn main">לשלוח ל-Claude</button></form></section>
-  </div><div class="stack">
-    <section><h2>מצב הפרויקט</h2>${p.trouble ? `<p class="hot">${esc(p.trouble)}</p>` : ''}<div class="films">${stageLine(p)}</div>${[p.money && `<p${p.over ? ' class="hot"' : ''}>${esc(p.money)}</p>`, p.due && `<p>${esc(p.due)}</p>`, p.updated && `<p class="dim">עודכן ${esc(p.updated)}</p>`].filter(Boolean).join('')}
-      <div class="acts"><button class="btn" data-do="state" data-id="${p.id}" data-value="${p.state === 'paused' ? 'go' : 'stop'}">${p.state === 'paused' ? 'להמשיך את הפרויקט' : 'לעצור את הפרויקט'}</button>${p.stuck && p.state === 'active' ? `<button class="btn" data-do="retry" data-id="${p.id}">לנסות שוב</button>${p.failed ? `<button class="btn" data-do="drop" data-id="${p.id}">לוותר על זה</button>` : ''}` : ''}</div></section>
-    ${data.files.some(f => f.project === id) ? `<details><summary>הקבצים של הפרויקט (${data.files.filter(f => f.project === id).length})</summary><ul class="about">${data.files.filter(f => f.project === id).map(f => `<li>${f.url ? `<a class="link" target="_blank" rel="noopener" href="${esc(f.url)}">${esc(f.title)}</a>` : esc(f.title)}</li>`).join('')}</ul></details>` : ''}
-    ${all.length > 1 ? `<details${newer ? ' open' : ''}><summary>כל הגרסאות (${all.length})</summary><ul class="old-v">${all.map(x => `<li><b>${esc(x.item)}${x.answer && x.answer !== 'note' ? ' ✅' : ask(x.id) ? ', מחכה לך' : ''}</b>${x.id === v.id ? '<span class="dim">מוצגת עכשיו</span>' : `<button class="link" data-do="pick" data-id="${x.id}">להציג<span class="sr"> את ${esc(x.item)}</span></button>`}</li>`).join('')}</ul></details>` : ''}
-    ${other.length > openOther.length ? `<details><summary>הערות שטופלו (${other.length - openOther.length})</summary><ul class="says">${other.filter(n => n.state !== 'new').map(n => noteRow(n, v)).join('')}</ul></details>` : ''}
-    <a class="link" href="#">לכל הפרויקטים</a></div></div>`;
-  const play = $('#play'); if (!play) return;
-  play.onloadedmetadata = () => { const at = mine.filter(n => n.at_ms !== null); if (!at.length || !Number.isFinite(play.duration)) return; const m = $('#marks'); m.innerHTML = at.map(n => `<i${n.state === 'done' ? ' class="ok"' : ''}></i>`).join(''); [...m.children].forEach((el, i) => el.style.setProperty('--p', `${Math.min(100, at[i].at_ms / play.duration / 10)}%`)); m.hidden = false; };
-  play.onerror = async () => { // the address lives one hour. While he writes, only the address is replaced
-    if (Date.now() - loadedAt > 5 * 6e4) { const at = play.currentTime; try { if (!$('#note')) return await refresh(true); data = await S.load('studio-page'); loadedAt = Date.now(); const url = data.versions.find(x => x.id === v.id)?.url; if (url) { play.src = url; seekTo(play, at); } } catch (e) { if (!fail(e)) tell(NET); } return; }
-    if ($('.view')) $('.view').innerHTML = '<p class="none">הקובץ לא נטען. <button class="link" data-do="reload">לנסות שוב</button></p>'; };
-}
-// The box opens under the picture, holds the second he stopped at, and keeps his words if sending fails.
-function write() {
-  const play = $('#play'), id = where(), all = data.versions.filter(v => v.project === id), v = all.find(x => x.id === picked) ?? all.filter(x => ask(x.id)).at(-1) ?? all.find(x => x.type) ?? all[0], key = `v${v.id}`, ms = play ? Math.round(play.currentTime * 1000) : null, fresh = play && !ms && !play.played.length; // never played: he means the whole film
-  play?.pause();
-  $('#writebox').innerHTML = `<form class="write" id="note" data-version="${v.id}"${ms === null ? '' : ` data-ms="${ms}"`} novalidate><label for="say">${ms === null ? `מה לתקן: ${esc(v.item)}` : fresh ? `מה לתקן: ${esc(v.item)}` : `מה לתקן ב-${time(ms)}`}<textarea id="say" maxlength="4000">${esc(drafts.get(key) ?? '')}</textarea></label>
-    ${ms === null ? '' : `<label class="whole" for="whole"><select id="whole"><option value="">רק ברגע הזה</option><option value="1"${fresh ? ' selected' : ''}>${isSound(v) ? 'בכל הקטע' : 'בכל הסרטון'}</option></select></label>`}<p class="err" role="alert"></p><div class="acts"><button class="btn main">לשמור הערה</button><button type="button" class="btn" data-do="close">סגירה</button></div></form>`;
-  $('#say').oninput = e => drafts.set(key, e.target.value); $('#say').focus();
-}
-
-let gone; const tell = (text, undo, stay) => { clearTimeout(gone); toast.innerHTML = `<p>${esc(text)}</p>${undo ? `<button class="link" data-do="undo" data-id="${esc(undo)}">לבטל</button>` : ''}`; if (!stay) gone = setTimeout(() => { toast.innerHTML = ''; }, undo ? 12000 : 7000); };
-const back = (id, was) => { toast.insertAdjacentHTML('beforeend', `<button class="link" data-back="${id}" data-value="un${was}">לבטל</button>`); };
-const NET = 'אין חיבור לשרת. בדוק את האינטרנט ונסה שוב.', OLD = 'זה כבר השתנה. הנה המצב העדכני.';
-const fail = e => { if (e instanceof S.SignedOut) { login('צריך להיכנס שוב. מה שכתבת נשמר כאן.'); return true; } if (e instanceof S.NotHere) { closed(); return true; } return false; };
 // Says only what is known: saved, not saved, or not sure. form = a place for the answer when his words must stay in front of him.
-async function act(body, form) {
-  if (busy) { tell('רגע, הלחיצה הקודמת עוד נשמרת. לחץ שוב בעוד רגע.'); return false; }
-  busy = true; tell('שומר…', null, true);
-  const quiet = () => { clearTimeout(gone); toast.innerHTML = ''; };
-  try {
-    let r; try { r = await S.load('studio-page', body); } catch (e) {
-      if (fail(e)) { quiet(); return false; }
-      const old = e.message === 'bad';
-      if (form && !old) { quiet(); form.textContent = 'אין תשובה מהשרת, ולא בטוח שנשמר. המילים נשארו כאן. אפשר לשלוח שוב, וזה לא יירשם פעמיים.'; return false; }
-      try { await refresh(true); tell(old ? OLD : 'החיבור נקטע באמצע. מה שמופיע עכשיו הוא המצב האמיתי.'); } catch (x) { if (!fail(x)) tell(old ? OLD : 'אין תשובה מהשרת, ולא בטוח שנשמר. כשיחזור האינטרנט רענן את העמוד, ותראה מה נשמר.'); }
-      return false;
-    }
-    if (r.saved === false && form) { quiet(); form.textContent = r.said; return false; }
-    let late = ''; try { await refresh(true); } catch (e) { if (fail(e)) { tell(r.said); return true; } show(); late = '\nהמסך עוד לא התעדכן, כי אין חיבור.'; }
-    tell(r.said + late, r.undo ? body.decision : null);
-    if (document.activeElement === document.body) $('h1')?.focus({ preventScroll: true });
-    return true;
-  } finally { busy = false; }
-}
-// After the screen changes, another button may stand under the same finger. For a moment no answer and no price can be pressed.
-function still() { calm = Date.now() + 1500; main.classList.add('calm'); setTimeout(() => { if (Date.now() >= calm - 20) main.classList.remove('calm'); }, 1500); }
-function show(focus) { const id = where(), y = scrollY; id ? page(id) : onLeads() ? leadsPage() : home(); still(); if (onLeads()) loadLeads(); if (id && film(id)) loadTalk(id); if (focus) { scrollTo(0, 0); $('h1')?.focus({ preventScroll: true }); } else scrollTo(0, y); }
-async function refresh(force) {
-  const play = $('#play'), typing = $('#note') || document.activeElement?.id === 'find' || document.activeElement?.closest?.('form'); if (!force && (typing || (play && !play.paused))) return; // never pull the page from under him
-  const at = play?.currentTime ?? 0, src = play?.id && picked; data = await S.load('studio-page'); loadedAt = Date.now(); show();
-  if (at && $('#play') && src === picked) seekTo($('#play'), at);
-}
-// While the page is open it follows the work by itself. Words about "now" change in place; the page is drawn again only when something else is new,
-// and never while he writes or watches.
-const shape = d => JSON.stringify({ ...d, talks: 0, projects: d.projects.map(p => ({ ...p, now: 0, live: 0, updated: 0 })), versions: d.versions.map(v => ({ ...v, url: 0, poster: 0 })) });
-let polledAt = 0;
-async function follow() {
-  if (document.hidden || !data || busy || !S.signedIn() || Date.now() - Math.max(polledAt, loadedAt) < (data.projects.some(p => p.live) || data.talks.length ? 15e3 : 6e4)) return;
-  polledAt = Date.now(); const seen = data; let d; try { d = await S.load('studio-page'); } catch (e) { if (e.message !== 'net') fail(e); return; } if (busy || data !== seen) return; // he pressed something meanwhile, and that answer is newer
-  for (const p of d.projects) { const el = main.querySelector(`[data-now="${p.id}"]`), old = film(p.id); if (el && el.textContent !== p.now) el.textContent = p.now; if (old) { old.now = p.now; old.live = p.live; } }
-  if (onLeads()) loadLeads(); if (where() && film(where())) loadTalk(where()); data.talks = d.talks; const box = $('#talks'); if (box) { box.hidden = !d.talks.length; box.innerHTML = talks(d.talks); }
-  const play = $('#play'); if (shape(d) === shape(data) || $('#note') || main.contains(document.activeElement?.closest?.('form')) || (play && !play.paused)) return;
-  const at = play?.currentTime ?? 0, was = where(), pick = picked; data = d; loadedAt = Date.now(); const open = [...main.querySelectorAll('details')].map(x => x.open); show();
-  main.querySelectorAll('details').forEach((x, i) => { if (open[i]) x.open = true; }); if (at && $('#play') && was === where() && pick === picked) seekTo($('#play'), at);
-}
-setInterval(follow, 5e3);
-function closed() { main.innerHTML = '<div class="wrap stack"><section><h1 tabindex="-1">הסטודיו פתוח רק לעסק</h1><a class="link" href="./">למסך של הבית</a></section></div>'; }
-const LOGIN = { bad: 'הקוד לא נכון או שפג תוקפו. כתוב שוב לבוט "כניסה" וקבל קוד חדש.', wait: 'היו יותר מדי ניסיונות. חכה כמה דקות ונסה שוב.', net: 'אין חיבור לשרת. בדוק את האינטרנט ונסה שוב.' };
-function login(note = '') {
-  document.title = 'כניסה · הסטודיו';
-  main.innerHTML = `<form class="wrap login" id="login" novalidate><h1 tabindex="-1">כניסה</h1><ol><li>כתוב לבוט בוואטסאפ: <b>כניסה</b></li><li>הבוט ישלח קוד. הקלד אותו כאן.</li></ol><label for="code">הקוד מהבוט<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" dir="ltr" aria-describedby="err"></label><p class="err" id="err" role="alert">${esc(note)}</p><button class="btn main">כניסה</button></form>`;
-}
+let busy = 0; async function act(body, form, card, undo) {
+  busy++; card?.classList.add('leaving');
+  try { let r; try { r = await API(body); } catch (e) { card?.classList.remove('leaving'); if (fail(e)) return false; const old = e.message === 'bad'; if (form && !old) { form.textContent = 'אין תשובה מהשרת, ולא בטוח שנשמר. המילים נשארו כאן, ואפשר לשלוח שוב.'; return false; } pull().catch(fail); tell(old ? CHANGED : 'אין תשובה מהשרת. בעוד רגע תראה כאן מה באמת נשמר.'); return false; }
+    if (r.saved === false) { card?.classList.remove('leaving'); if (form) form.textContent = r.said; else tell(r.said); return false; }
+    tell(r.said, undo ?? (r.undo ? body.decision : null)); if (sheet.open && form) sheet.close(); await pull().catch(fail); return true; } finally { busy--; } }
+
+function closed() { tabs.hidden = dock.hidden = true; head('הסטודיו'); main.innerHTML = `<div class="wrap">${empty('הסטודיו פתוח רק לעסק.', '<a class="btn" href="./">למסך של הבית</a>')}</div>`; }
+const LOGIN = { bad: 'הקוד לא נכון או שפג תוקפו. כתוב שוב לבוט "כניסה" וקבל קוד חדש.', wait: 'היו יותר מדי ניסיונות. חכה כמה דקות ונסה שוב.', net: NET };
+function login(note = '') { data = null; line = null; desk = { rows: [], busy: false, last: 0 }; tabs.hidden = dock.hidden = true; head('כניסה');
+  main.innerHTML = `<form class="wrap login" id="login" novalidate><ol><li>כתוב לבוט בוואטסאפ: <b>כניסה</b></li><li>הבוט ישלח קוד. הקלד אותו כאן.</li></ol><label for="code">הקוד מהבוט<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" dir="ltr" aria-describedby="err"></label><p class="err" id="err" role="alert">${esc(note)}</p><button class="btn main">כניסה</button></form>`; }
 async function start() {
-  if (!S.signedIn()) return login();
-  try { data = await S.load('studio-page'); loadedAt = Date.now(); $('#demo').hidden = !S.demo; show(true); look(); }
-  catch (e) { if (!fail(e)) main.innerHTML = '<div class="wait"><p>הסטודיו לא נטען. בדוק את האינטרנט ונסה שוב.</p><button class="btn" data-do="again">לנסות שוב</button></div>'; }
+  if (!S.signedIn()) return login(); const c = S.lastSeen();
+  if (c?.v === 2 && !data) { data = c.data; line = c.line; desk.rows = c.rows; desk.last = c.rows.at(-1)?.id ?? 0; if (Date.now() - c.at > 100 * 6e4) for (const v of data.versions) v.url = v.poster = null; loadedAt = c.at; show(true); }
+  try { const first = !data; await pull(first); if (first) show(true); listen(); if (!line) loadLeads(); } catch (e) { if (fail(e)) return; if (data) tell('אין חיבור. זה המצב האחרון שראית.'); else { head('הסטודיו'); main.innerHTML = `<div class="wrap">${empty('הסטודיו לא נטען. בדוק את האינטרנט ונסה שוב.', '<button class="btn" data-do="again">לנסות שוב</button>')}</div>`; } }
 }
 
-const KIND = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'video/mp4': 'mp4', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac' }, ENDS = { opus: 'ogg', ogg: 'ogg', m4a: 'm4a', mp3: 'mp3', pdf: 'pdf', jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', mp4: 'mp4', aac: 'aac', amr: 'amr' };
-// One file goes straight to the private storage. Returns why it did not, or nothing.
-async function bring(project, file) {
-  const type = KIND[file.type] ?? ENDS[file.name.split('.').pop().toLowerCase()]; if (!type) return 'סוג קובץ שאני לא מקבל.'; if (file.size > 12 * 1048576) return 'גדול מדי. אפשר עד 12MB.';
-  tell(`מעלה: ${file.name}`, null, true);
-  try { const up = await S.load('studio-page', { do: 'upload', project, type, bytes: file.size }); if (!up.saved) return up.said;
-    const r = await fetch(up.url, { method: 'PUT', body: file, headers: { 'Content-Type': up.type }, credentials: 'omit' }); if (!r.ok) return 'לא נשמר. נסה שוב.';
-    await S.load('studio-page', { do: 'file', project, type, file: up.file, bytes: file.size, name: file.name }); } catch (e) { return fail(e) ? 'צריך להיכנס שוב.' : NET; }
-}
+/* ---------- what he does ---------- */
+const KIND = { 'video/quicktime': 'mov', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'video/mp4': 'mp4', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac' }, ENDS = { opus: 'ogg', ogg: 'ogg', m4a: 'm4a', mp3: 'mp3', pdf: 'pdf', jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', mp4: 'mp4', mov: 'mov', aac: 'aac', amr: 'amr' };
+async function upload(project, file, words) { // straight to the private storage. Returns why it did not, or nothing
+  const type = KIND[file.type] ?? ENDS[kindOf(file.name)]; if (!type) return 'סוג קובץ שאני לא מקבל.'; if (file.size > 12 * 1048576) return 'גדול מדי. אפשר עד 12MB לקובץ.'; tell(`מעלה: ${file.name}`, null, true);
+  try { const u = await API({ do: 'upload', project, type, bytes: file.size }); if (!u.saved) return u.said; const r = await fetch(u.url, { method: 'PUT', body: file, headers: { 'Content-Type': u.type }, credentials: 'omit' }); if (!r.ok) return 'לא נשמר. נסה שוב.'; await API({ do: 'file', project, type, file: u.file, bytes: file.size, name: file.name, ...(words ? { words } : {}) }); } catch (e) { return fail(e) ? 'צריך להיכנס שוב.' : NET; } }
+async function sendDock() {
+  if (uploading) return;
+  const key = dock.dataset.key, text = msg.value.trim(), files = bring; if (!text && !files.length) return; const project_ = key[0] === 'c' && key !== 'chat' ? Number(key.slice(1)) : 0, mine = () => dock.dataset.key === key, clear = () => { if ((drafts.get(key) ?? '').trim() === text) { drafts.delete(key); if (mine()) msg.value = ''; } if (mine()) grow(); }, left = f => { files_.set(key, f); if (mine()) { bring = f; chips(); grow(); } };
+  if (files.length) { uploading = true; $('#bring').disabled = true; chips(); grow(); try { for (const [i, f] of files.entries()) { const why = await upload(project_, f, project_ || i ? '' : text); if (why) { tell(`${f.name}: ${why}`); return; } left(files.slice(i + 1)); if (!i && !project_) clear(); } } finally { uploading = false; $('#bring').disabled = false; chips(); grow(); } tell('');
+    if (!project_) { if (at().page !== 'chat') location.hash = '#chat'; return; } }
+  if (project_) { const p = { key: crypto.randomUUID(), who: 'bar', text: text || 'תעבור על הקבצים שהוספתי, ותגיד לי מה צריך לעשות.', project: project_ }; pending.push(p); clear(); drafts.save(); const draw = () => { if ($('#thread') && at().id === project_) { $('#thread').innerHTML = threadHtml(project_); toEnd(); } }; draw(); const ok = await act({ do: 'task', project: project_, text: p.text }); pending = pending.filter(x => x !== p); if (ok) drafts.save(); else back(key, p.text); await loadTalk(project_); draw(); return; }
+  const p = { key: crypto.randomUUID(), who: 'bar', text, via: 'app', at: new Date().toISOString(), ...(key[0] === 'o' ? { about: key.slice(1) } : {}) }; pending.push(p); clear(); drafts.save(); if (at().page !== 'chat') location.hash = '#chat'; else { drawTalk(); toEnd(); } send(p); }
+let readyAt = 0; msg.addEventListener('input', () => { drafts.set(dock.dataset.key, msg.value); grow(); if (msg.value.trim() && !/^c\d/.test(dock.dataset.key) && Date.now() - readyAt > 6e5) { readyAt = Date.now(); API({ do: 'talk_ready' }).catch(() => {}); } }); // Claude gets ready while he writes
+msg.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); sendDock(); } });
+$('#bring').addEventListener('change', e => { bring = [...bring, ...e.target.files].slice(0, 6); e.target.value = ''; chips(); grow(); });
 addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target, err = f.querySelector('.err'), b = f.querySelector('.btn.main'); if (b.getAttribute('aria-disabled') === 'true') return;
-  const wait = on => { b.setAttribute('aria-disabled', on); }; err.textContent = '';
-  if (f.id === 'login') { const code = $('#code'); if (!code.value.trim()) { err.textContent = 'צריך להקליד את הקוד שהבוט שלח.'; code.focus(); return; } wait(true); let r; try { r = await S.signIn(code.value); } catch { r = 'net'; } if (r === 'ok') return start(); wait(false); err.textContent = LOGIN[r]; code.focus(); code.select(); return; }
-  if (f.id === 'note') { const say = $('#say'); if (!say.value.trim()) { err.textContent = 'כתוב מה לתקן.'; say.focus(); return; } wait(true); const key = `v${f.dataset.version}`, whole = $('#whole')?.value;
-    picked = Number(f.dataset.version); const ok = await act({ do: 'note', version: Number(f.dataset.version), text: say.value, ...(f.dataset.ms && !whole ? { at_ms: Number(f.dataset.ms) } : {}) }, err); if (ok) drafts.delete(key); else wait(false); return; }
-  if (f.id === 'chat') { const m = $('#msg'), key = `c${f.dataset.project}`; const picked_ = [...$('#bring').files]; if (!m.value.trim() && !picked_.length) { err.textContent = 'כתוב מה לעשות.'; m.focus(); return; } wait(true); drafts.set(key, m.value); const project = Number(f.dataset.project), words = m.value.trim() ? m.value : 'תעבור על הקבצים שהוספתי, ותגיד לי מה צריך לעשות.';
-    for (const file of picked_) { const why = await bring(project, file); if (why) { err.textContent = `${file.name}: ${why}`; wait(false); return; } } $('#bring').value = '';
-    if (await act({ do: 'task', project, text: words }, err)) { drafts.delete(key); if ($('#msg')) $('#msg').value = ''; } else wait(false); return; }
-  if (f.id === 'answered') { const who = $('#who'), they = $('#they'), l = line.sent.find(x => x.name === who.value.trim()) ?? line.open.find(x => x.name === who.value.trim()); if (!l) { err.textContent = 'בחר שם מהרשימה שנפתחת.'; who.focus(); return; } if (!they.value.trim()) { err.textContent = 'הדבק מה הם כתבו.'; they.focus(); return; }
-    wait(true); drafts.set('who', who.value); drafts.set('they', they.value); if (await act({ do: 'lead', lead: l.id, value: 'reply', text: they.value }, err)) { drafts.delete('who'); drafts.delete('they'); if ($('#who')) { $('#who').value = ''; $('#they').value = ''; } loadLeads(); } else wait(false); return; }
-  if (f.id === 'new') { const to = $('#to').value, name = $('#name'), what = $('#what');
-    if (!to && !name.value.trim()) { err.textContent = 'כתוב שם לפרויקט.'; name.focus(); return; } if (to && !what.value.trim()) { err.textContent = 'כתוב מה לעשות.'; what.focus(); return; }
-    wait(true); drafts.set('new', what.value); drafts.set('name', name.value); const ok = await act(to ? { do: 'task', project: Number(to), text: what.value } : { do: 'new', name: name.value, text: what.value }, err); if (ok) { drafts.delete('new'); drafts.delete('name'); if ($('#what')) { $('#what').value = ''; $('#name').value = ''; } } else wait(false); }
+  e.preventDefault(); const f = e.target; if (f === dock) return sendDock(); const err = f.querySelector('.err'), b = f.querySelector('.btn.main'); if (b.disabled) return; err.textContent = ''; const need = (el, t) => { err.textContent = t; el.focus(); };
+  const run = async work => { b.disabled = true; try { return await work(); } finally { b.disabled = false; } };
+  if (f.id === 'login') { const code = $('#code'); if (!code.value.trim()) return need(code, 'צריך להקליד את הקוד שהבוט שלח.'); const r = await run(() => S.signIn(code.value).catch(() => 'net')); if (r === 'ok') return start(); need(code, LOGIN[r]); code.select(); return; }
+  if (f.id === 'note') { const say = $('#say'); if (!say.value.trim()) return need(say, 'כתוב מה לתקן.'); const v = Number(f.dataset.version), whole = $('#whole')?.value; picked = v; if (await run(() => act({ do: 'note', version: v, text: say.value, ...(f.dataset.ms && !whole ? { at_ms: Number(f.dataset.ms) } : {}) }, err))) { drafts.delete(`v${v}`); f.remove(); show(); } return; }
+  if (f.id === 'answered') { const who = $('#who'), they = $('#they'), l = line.sent.find(x => x.name === who.value.trim()) ?? line.open.find(x => x.name === who.value.trim()); if (!l) return need(who, 'בחר שם מהרשימה שנפתחת.'); if (!they.value.trim()) return need(they, 'הדבק מה הם כתבו.'); if (await run(() => act({ do: 'lead', lead: l.id, value: 'reply', text: they.value }, err))) { drafts.delete('who'); drafts.delete('they'); loadLeads(); } return; }
+  if (f.id === 'new') { const name = $('#name'), what = $('#what'); if (!name.value.trim()) return need(name, 'כתוב שם לפרויקט.'); if (await run(() => act({ do: 'new', name: name.value, text: what.value }, err))) { drafts.delete('new'); drafts.delete('name'); chosen.set('films', 'work'); show(); } }
 });
-addEventListener('change', e => { if (e.target.id !== 'to') return; const task = !!e.target.value; $('#namebox').hidden = task; $('#whatlabel').textContent = task ? 'מה לעשות' : 'מה הלקוח ביקש'; $('#new .btn').textContent = task ? 'להוסיף משימה' : 'לפתוח'; });
-addEventListener('input', e => { if (e.target.id === 'find') { drafts.set('find', e.target.value); $('#found').innerHTML = filmRows(); return; } if (['who', 'they'].includes(e.target.id)) drafts.set(e.target.id, e.target.value); if (e.target.id === 'msg') drafts.set(`c${e.target.closest('form').dataset.project}`, e.target.value); if (e.target.id === 'what') drafts.set('new', e.target.value); if (e.target.id === 'name') drafts.set('name', e.target.value); });
+let slow; addEventListener('input', e => { const id = e.target.id, k = { who: 'who', they: 'they', what: 'new', name: 'name', find: 'find', findchat: 'findchat' }[id]; if (k) drafts.set(k, e.target.value); if (id === 'say') drafts.set(`v${$('#note').dataset.version}`, e.target.value); if (id === 'find') { $('.seg')?.toggleAttribute('hidden', !!e.target.value); $('#found').innerHTML = filmRows(); } if (id === 'findchat') { clearTimeout(slow); slow = setTimeout(loadChats, 250); } });
 addEventListener('click', async e => {
-  const a = e.target.closest('a[data-version]'); if (a) { picked = Number(a.dataset.version); if (a.dataset.note) addEventListener('hashchange', () => write(), { once: true }); return; }
-  const bl = e.target.closest('[data-bell]'); if (bl) { if (bl.getAttribute('aria-disabled') === 'true') return; bl.setAttribute('aria-disabled', 'true'); await ring(bl.dataset.bell === 'on'); bl.removeAttribute('aria-disabled'); return; }
-  const copy = e.target.closest('[data-copy]'); if (copy) { navigator.clipboard?.writeText(copy.dataset.copy).then(() => tell('ההודעה הועתקה. הדבק אותה בצ׳אט, ואז חזור ולחץ "שלחתי".'), () => tell('לא הצלחתי להעתיק. סמן את ההודעה והעתק ביד.')); return; } // the link itself opens the profile
-  const p = e.target.closest('[data-lead],[data-hold],[data-search],[data-mail]'); if (p) { const { lead, value, hold, off, mail } = p.dataset, text = value === 'send' ? line.open.find(x => x.id === Number(lead))?.draft : undefined; p.setAttribute('aria-disabled', 'true'); if (await act(lead ? { do: 'lead', lead: Number(lead), value, ...(text ? { text } : {}) } : mail ? { do: 'mail_hold', off: Boolean(off) } : hold ? { do: 'leads_hold', channel: hold, off: Boolean(off) } : { do: 'leads_search' })) { if (['sent', 'skip', 'dead'].includes(value)) back(Number(lead), value === 'dead' ? 'skip' : value); await loadLeads(); } p.removeAttribute('aria-disabled'); return; }
-  const u = e.target.closest('[data-back]'); if (u) { await act({ do: 'lead', lead: Number(u.dataset.back), value: u.dataset.value }); return loadLeads(); }
-  const b = e.target.closest('[data-do]'); if (!b) return; const { do: what, id, value } = b.dataset;
-  if (what === 'write') return write(); if (what === 'close') { const id = where(), v = data.versions.find(x => x.id === Number($('#note')?.dataset.version)); if (!id || !v) return show(); $('#writebox').innerHTML = writeButton(v); $('#writebox button').focus(); return; } if (what === 'again') return start();
-  if (what === 'reload') { try { await refresh(true); } catch (x) { if (!fail(x)) tell(NET); } return; }
-  if (what === 'pick') { picked = Number(id); return show(true); }
-  if (what === 'seek') { const p = $('#play'); seekTo(p, Number(b.dataset.ms) / 1000); p.play().catch(() => {}); p.scrollIntoView({ block: 'center' }); return; }
-  if (['make', 'answer'].includes(what) && Date.now() < calm) return;
-  b.setAttribute('aria-disabled', 'true'); toast.innerHTML = '';
-  if (what === 'answer') await act({ do: 'answer', decision: id, value }); if (what === 'undo') await act({ do: 'undo', decision: id }); if (what === 'make') await act({ do: 'make', make: id, value }); if (['retry', 'drop'].includes(what)) await act({ do: what, project: Number(id) });
-  if (what === 'unnote') await act({ do: 'unnote', note: Number(id) }); if (what === 'state') await act({ do: 'state', project: Number(id), value });
-  b.removeAttribute('aria-disabled');
+  const on = s => e.target.closest(s); let b;
+  if ((b = on('#bar a[href]')) && b.parentElement.firstElementChild === b && steps > 0) { e.preventDefault(); const was = location.hash, to = b.hash || '#'; setTimeout(() => { if (location.hash === was) location.hash = to; }, 300); return history.back(); } // back to where he came from
+  if ((b = on('[data-before]'))) { b.disabled = true; try { const r = await API({ do: 'talk_before', before: desk.rows[0].id }), h = main.scrollHeight; desk.rows = [...r.rows, ...desk.rows]; if (!r.more) older = null; if (at().page === 'chat') { chat(); main.scrollTop = main.scrollHeight - h; } } catch (x) { if (!fail(x)) tell(NET); b.disabled = false; } return; }
+  if ((b = on('a[data-version]'))) { picked = Number(b.dataset.version); chosen.set(`p${b.hash.slice(2)}`, 'new'); return; } if ((b = on('a[data-tab]'))) { chosen.set(`p${b.hash.slice(2)}`, b.dataset.tab); return; }
+  if ((b = on('#tabs a')) && b.getAttribute('aria-current') && b.hash === (location.hash || '')) { main.scrollTo({ top: at().page === 'chat' ? main.scrollHeight : 0, behavior: 'smooth' }); return; }
+  if ((b = on('[data-seg]'))) { chosen.set(b.dataset.seg, b.dataset.to); show(); if (!/^p\d/.test(b.dataset.seg) || b.dataset.to !== 'talk') main.scrollTop = 0; $(`[data-seg][data-to="${b.dataset.to}"]`)?.focus({ preventScroll: true }); return; }
+  if (on('[data-settings]')) return settings(); if (on('[data-new]')) return newProject(); if (on('[data-answered]')) return answeredSheet(); if (on('[data-older]')) return loadOld(oldTalk.id, oldTalk.rows[0].n);
+  if (on('[data-out]')) { sheet.close(); pending = []; drafts.clear(); localStorage.removeItem('studio-words'); await S.signOut(false); return login('יצאת. הכול נשאר שמור.'); }
+  if ((b = on('[data-chip]'))) { bring.splice(Number(b.dataset.chip), 1); chips(); return grow(); }
+  if ((b = on('[data-again]'))) { const p = pending.find(x => x.key === b.dataset.again); return p && send(p); }
+  if ((b = on('[data-press]'))) { if (Date.now() < calm) return; const row = desk.rows.find(r => r.id === Number(b.dataset.press)); row.picked = b.dataset.button; desk.busy = true; drawTalk(); try { await API({ do: 'talk_press', id: crypto.randomUUID(), row: row.id, button: row.picked }, { limit: 60000 }); } catch (x) { if (!fail(x)) { if (x.message === 'bad') tell(CHANGED); else { row.picked = null; tell('אין תשובה מהשרת. בדוק בשיחה אם זה נקלט לפני שלוחצים שוב.'); } } } desk.busy = false; drawTalk(); return; }
+  if ((b = on('[data-bell]'))) { b.disabled = true; await ring(b.dataset.bell === 'on'); b.disabled = false; return; }
+  if ((b = on('[data-copy]'))) { navigator.clipboard?.writeText(b.dataset.copy).then(() => tell('ההודעה הועתקה. הדבק אותה בצ׳אט, ואז חזור ולחץ "שלחתי".'), () => tell('לא הצלחתי להעתיק. סמן את ההודעה והעתק ביד.')); return; } // the link itself opens the profile
+  if ((b = on('[data-lead],[data-hold],[data-search],[data-mail]'))) { if (Date.now() < calm) return; const { lead, value, hold, off, mail } = b.dataset, text = value === 'send' ? b.closest('.card').querySelector('[data-draft]')?.textContent : undefined, l = lead && line.open.find(x => x.id === Number(lead)), undo = ['sent', 'skip', 'dead', 'send', 'done', 'no'].includes(value) ? { lead, was: l?.state, value: `un${value === 'dead' ? 'skip' : value}` } : null; // text: exactly the words in front of him
+    b.disabled = true;
+    if (await act(lead ? { do: 'lead', lead: Number(lead), value, ...(text ? { text } : {}) } : mail ? { do: 'mail_hold', off: Boolean(off) } : hold ? { do: 'leads_hold', channel: hold, off: Boolean(off) } : { do: 'leads_search' }, null, lead && b.closest('.card'), undo)) await loadLeads(); b.disabled = false; return; }
+  if ((b = on('[data-back]'))) { await act({ do: 'lead', lead: Number(b.dataset.back), value: b.dataset.value, ...(b.dataset.was ? { was: b.dataset.was } : {}) }); return loadLeads(); }
+  if (!(b = on('[data-do]'))) return; const { do: what, id, value } = b.dataset;
+  if (what === 'write') return write(); if (what === 'close') { $('#writebox').innerHTML = writeButton(shown(at().id)); return $('#writebox button').focus(); } if (what === 'again') return start(); if (what === 'reload') { try { await pull(true); show(); if (at().page === 'project') loadTalk(at().id); if (at().page === 'leads') loadLeads(); } catch (x) { if (!fail(x)) tell(NET); } return; }
+  if (what === 'pick') { picked = Number(id); show(); main.scrollTop = 0; return; } if (what === 'seek') { const p = $('#play'); seekTo(p, Number(b.dataset.ms) / 1000); p.play().catch(() => {}); p.scrollIntoView({ block: 'center' }); return; }
+  if (['make', 'answer'].includes(what) && Date.now() < calm) return; // after the screen changed, another button may stand under the same finger
+  b.disabled = true; const card = ['make', 'answer'].includes(what) ? b.closest('.card') : null, n = Number(id);
+  await act(what === 'answer' ? { do: 'answer', decision: id, value } : what === 'undo' ? { do: 'undo', decision: id } : what === 'make' ? { do: 'make', make: id, value } : what === 'unnote' ? { do: 'unnote', note: n } : what === 'state' ? { do: 'state', project: n, value } : { do: what, project: n }, null, card); b.disabled = false;
 });
-addEventListener('hashchange', () => { if (!data) return; const id = where(); if (picked && data.versions.find(v => v.id === picked)?.project !== id) picked = null; show(true); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && data && Date.now() - loadedAt > 6e4) refresh().catch(fail); });
-start();
+for (const n of ['pause', 'ended', 'webkitendfullscreen']) main.addEventListener(n, settle, true); sheet.addEventListener('close', settle); main.addEventListener('focusout', settle);
+main.addEventListener('scroll', () => { places.set(location.hash, main.scrollTop); }, { passive: true });
+let steps = 0;
+addEventListener('hashchange', () => { steps = Math.max(0, steps + 1); if (!data) return; sheet.close(); if (!toast.querySelector('button')) toast.innerHTML = ''; const p = at(); if (picked && data.versions.find(v => v.id === picked)?.project !== p.id) picked = null; show(true); });
+let hiddenAt = 0; document.addEventListener('visibilitychange', () => { if (!data || !S.signedIn()) return; if (document.hidden) { hiddenAt = Date.now(); API({ do: 'away' }, { stays: true }).catch(() => {}); } else if (newer && !uploading && !bring.length && ![...files_.values()].some(f => f.length) && !pending.some(p => !p.failed && !p.done) && !sheet.open) location.reload(); else { markSeen(); if (Date.now() - hiddenAt > 15e3) pull().catch(fail); } });
+// A new version of the app is taken when he comes back to it, never while he works.
+let newer = false; const had = navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had) newer = true; });
+navigator.serviceWorker?.addEventListener('message', e => { if (/^#(?:p\d+|leads|chat)?$/.test(e.data?.go ?? '')) { location.hash = e.data.go; pull().catch(fail); } });
+// The keyboard of the iPhone covers the page instead of making it shorter.
+const vv = window.visualViewport, fit = () => { if (!vv) return; const small = innerHeight - vv.height > 120 && vv.scale === 1, end = nearEnd(); document.body.style.height = small ? `${vv.height}px` : ''; document.body.classList.toggle('keys', small); sheet.style.setProperty('--kb', small ? `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px` : '0px'); sheet.style.setProperty('--vh', small ? `${vv.height - 12}px` : '88dvh'); if (small) { scrollTo(0, 0); if (end) toEnd(); } }; vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', () => { if (sheet.open) fit(); if (document.body.classList.contains('keys')) scrollTo(0, 0); });
+start(); follow();
