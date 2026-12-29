@@ -7,8 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#f4f0e8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#07071c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="הסטודיו">
@@ -17,6 +17,7 @@
 <link rel="apple-touch-icon" href="studio-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307071c'/%3E%3Cpath d='M11 9l12 7-12 7z' fill='%2300c2ff'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/noto-sans-hebrew-var-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/frank-ruhl-medium.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="source.js">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
@@ -36,11 +37,12 @@
   </div>
 </form>
 <nav id="tabs" aria-label="ראשי" hidden>
-  <a href="#"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></svg><b hidden></b></span>בית</a>
-  <a href="#chat"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.5 7.5 0 0 1-11 6.600L4 20l1.400-4.600A7.5 7.5 0 1 1 20 12z"/></svg><b hidden></b></span>שיחה</a>
-  <a href="#projects"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l2.5-3h11L20 7M10 11.5l4 2-4 2z"/></svg><b hidden></b></span>פרויקטים</a>
-  <a href="#leads"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="8.5" r="3.5"/><path d="M3 19.5c.6-3.600 3.200-5.5 6.5-5.5s5.900 1.900 6.5 5.5M16.5 5.5a3.200 3.200 0 0 1 0 6M18 14.5c1.700.8 2.700 2.5 3 5"/></svg><b hidden></b></span>לידים</a>
+  <a class="tab" href="#"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.500a.5.500 0 0 1-.5.500H15v-6H9v6H4.500a.5.500 0 0 1-.5-.5z"/></svg><b hidden></b></span>בית</a>
+  <a class="tab" href="#chats"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.500 7.500 0 0 1-11 6.600L4 20l1.400-4.600A7.500 7.500 0 1 1 20 12z"/></svg><b hidden></b></span>שיחות</a>
+  <a class="tab" href="#leads"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="8.5" r="3.5"/><path d="M3 19.500c.6-3.600 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500M16.500 5.500a3.200 3.200 0 0 1 0 6M18 14.500c1.700.8 2.700 2.500 3 5"/></svg><b hidden></b></span>לידים</a>
+  <div id="side"></div>
 </nav>
+<i id="probe" aria-hidden="true"></i>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
 <div class="toast" id="toast" role="status"></div>
 <noscript><p class="wait">המסך צריך JavaScript.</p></noscript>
