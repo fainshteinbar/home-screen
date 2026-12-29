@@ -8,6 +8,7 @@ const FILM = 'mp4', SOUND = 'mp3', isFilm = v => v?.type === FILM, isSound = v =
 let calm = 0, data, loadedAt = 0, busy = false, picked = null; // picked = the version he chose to look at on a film's page
 const drafts = new Map(); // words not sent yet, kept while he moves around
 
+const onLeads = () => location.hash === '#leads';
 const where = () => { const m = /^#p(\d+)$/.exec(location.hash); return m ? Number(m[1]) : null; };
 const film = id => data.projects.find(p => p.id === id), ask = v => data.decisions.find(d => d.version === v);
 const stageLine = p => { const all = Object.keys(data.stages), n = all.indexOf(p.stage) + 1; return `<span class="steps" aria-hidden="true">${all.map((_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span><small>${esc(data.stages[p.stage])}, שלב ${n} מתוך ${all.length}</small>`; };
@@ -34,6 +35,7 @@ function home() {
           : `${answers(d)}<a class="btn" href="#p${p.id}" data-version="${v.id}" data-note="1">לכתוב הערה</a></div>`}</div></article>`; }).join('')}</div>` : `<p class="dim">${rows.length ? 'כשתהיה החלטה היא תופיע כאן, וגם תגיע אליך בוואטסאפ.' : 'אין עדיין פרויקטים. אפשר לפתוח אחד כאן למטה, או בוואטסאפ.'}</p>`}</section>
     ${stuck.length ? `<section class="wide"><h2>דורש תשומת לב</h2><ul class="films">${stuck.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}<small class="hot">${esc(p.passed ? `עבר את התקרה${p.state === 'paused' ? ' ונעצר' : ''}: ${p.money}` : p.stuck ? p.trouble : `קרוב לתקרה: ${p.money}`)}</small></a></li>`).join('')}</ul></section>` : ''}
     ${rows.length ? `<section><h2>הפרויקטים</h2><ul class="films">${rows.map(p => `<li><a href="#p${p.id}"><b>${esc(p.name)}</b>${GO}${stageLine(p)}<small><span data-now="${p.id}">${esc(p.now)}</span>${p.due ? `. ${esc(p.due)}` : ''}</small></a></li>`).join('')}</ul></section>` : ''}
+    ${leadCard()}
     <section id="talks"${data.talks.length ? '' : ' hidden'}>${talks(data.talks)}</section>
     <section><h2>משהו חדש</h2><form class="new" id="new" novalidate>
       <label for="to">איפה<select id="to"><option value="">פרויקט חדש</option>${rows.map(p => `<option value="${p.id}">משימה: ${esc(p.name)}</option>`).join('')}</select></label>
@@ -41,6 +43,36 @@ function home() {
       <label for="what"><span id="whatlabel">מה הלקוח ביקש</span><textarea id="what" maxlength="4000">${esc(drafts.get('new') ?? '')}</textarea></label>
       <p class="err" role="alert"></p><button class="btn main">לפתוח</button></form></section></div>`;
 }
+
+// Leads. Only as many cards as he may send now. He writes from his own phone; the page only opens the chat with the words ready.
+let line = null;
+const leadCard = () => { const l = data.leads, n = l.wa + l.ig, bits = [l.answered && `${l.answered === 1 ? 'אחד ענה ומחכה' : `${l.answered} ענו ומחכים`} לתשובה ממך`, n && `${n === 1 ? 'אחד חדש מחכה' : `${n} חדשים מחכים`} להודעה`].filter(Boolean); return `<section><h2>לידים</h2><ul class="films"><li><a href="#leads"><b>${esc(bits[0] ?? 'אין לידים שמחכים')}</b>${GO}${bits[1] ? `<small>${esc(bits[1])}</small>` : ''}</a></li></ul></section>`; };
+const reach = (l, text) => l.phone ? `<a class="btn main" target="_blank" rel="noopener" href="https://wa.me/${encodeURIComponent(l.phone)}?text=${encodeURIComponent(text)}">לפתוח בוואטסאפ</a>` : `<a class="btn main" target="_blank" rel="noopener" data-copy="${esc(text)}" href="https://www.instagram.com/${encodeURIComponent(l.handle)}/">להעתיק ולפתוח את הפרופיל</a>`;
+const about = note => note.split('|').map(x => x.trim()).filter(Boolean).map(x => { const u = x.match(/https?:\/\/[^\s|]+/); const words = u ? x.replace(u[0], '').replace(/[:\s]+$/, '') : x; return `<li>${esc(words)}${u ? ` <a class="link" target="_blank" rel="noopener noreferrer" href="${esc(u[0])}">${esc(u[0].replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>` : ''}</li>`; }).join('');
+const newLead = l => `<article class="lead"><h3>${esc(l.name)}<small>${esc([l.niche, l.place].filter(Boolean).join('. '))}</small></h3><p class="words" dir="auto">${esc(l.msg)}</p>
+  <div class="acts">${reach(l, l.msg)}<button class="btn" data-lead="${l.id}" data-value="sent">שלחתי</button><button class="btn" data-lead="${l.id}" data-value="skip">לא מתאים</button></div>${l.note ? `<details><summary>למה הוא ברשימה</summary><ul class="about">${about(l.note)}</ul></details>` : ''}</article>`;
+const openLead = l => `<article class="lead"><h3>${esc(l.name)}<small>${esc([l.niche, l.state === 'answered' ? `ענה ${l.when}` : `ענית ${l.when}`].filter(Boolean).join('. '))}</small></h3>
+  ${l.reply ? `<p class="words them" dir="auto">${esc(l.reply)}</p>` : ''}${l.state === 'answered' ? (l.draft ? `${l.why ? `<p>${esc(l.why)}</p>` : ''}<p class="words" dir="auto">${esc(l.draft)}</p>` : `<p class="dim">${l.draft_state ? 'מכין לך תשובה. היא תופיע כאן בעוד כמה דקות.' : 'אין עדיין תשובה מוכנה.'}</p>`) : ''}
+  <div class="acts">${l.state === 'answered' && l.draft ? reach(l, l.draft) : ''}${l.state === 'answered' ? `<button class="btn" data-lead="${l.id}" data-value="done">עניתי</button>` : ''}<button class="btn" data-lead="${l.id}" data-value="project">לפתוח פרויקט</button><button class="btn" data-lead="${l.id}" data-value="no">לא מתקדם</button></div>
+  <details><summary>מה כתבתי לו</summary><p class="words" dir="auto">${esc(l.msg)}</p></details></article>`;
+const until = at => { const m = Math.ceil((Date.parse(at) - Date.now()) / 6e4), d = new Date(at), t = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); return m < 60 ? `בעוד ${m <= 1 ? 'דקה' : `${m} דקות`}` : `${d.toDateString() === new Date().toDateString() ? 'היום' : 'מחר'} ב-${t}`; };
+function channel(key, title) { const c = line.channels[key];
+  return `<section class="wide"><h2>${title}<small>${c.waiting === 1 ? 'אחד מחכה' : `${c.waiting} מחכים`}. ביממה האחרונה: ${c.today} מתוך ${c.max}</small></h2>
+    ${c.held || (c.waiting && !c.slots) ? `<p class="hot">${c.held ? 'השליחה עצורה' : 'הגעת לקצב הבטוח'}. אפשר להמשיך ${until(c.next)}.</p>${c.held ? `<button class="btn" data-hold="${key}" data-off="1">להמשיך עכשיו</button>` : ''}` : c.cards.length ? c.cards.map(newLead).join('') : '<p class="dim">אין חדשים. החיפוש רץ לבד כל בוקר, בימים ראשון עד חמישי.</p>'}
+    ${c.held ? '' : `<button class="link" data-hold="${key}">${title} חסם אותי, לעצור ליממה</button>`}</section>`; }
+function leadsPage() {
+  document.title = 'לידים · הסטודיו'; if (!line) { main.innerHTML = '<div class="wrap stack"><section><h1 tabindex="-1">לידים</h1><p class="dim">טוען…</p></section></div>'; return; }
+  const his = line.open.filter(l => l.state === 'answered'), theirs = line.open.filter(l => l.state === 'talk'), s = line.search, found = drafts.get('who') ?? '';
+  main.innerHTML = `<div class="wrap stack leads"><section class="wide"><h1 tabindex="-1">${his.length ? (his.length === 1 ? 'ליד אחד מחכה לתשובה ממך' : `${his.length} לידים מחכים לתשובה ממך`) : 'לידים'}</h1>${his.map(openLead).join('')}</section>
+    <section class="wide"><h2>מישהו ענה?</h2><p class="dim">הכי מהיר: לשלוח לבוט צילום מסך של השיחה, בלי לכתוב כלום. אפשר גם כאן:</p><form class="new" id="answered" novalidate>
+      <label for="who">מי ענה<input id="who" list="names" autocomplete="off" value="${esc(found)}"></label><datalist id="names">${line.sent.map(l => `<option value="${esc(l.name)}">${esc(l.at)}</option>`).join('')}</datalist>
+      <label for="they">מה כתבו<textarea id="they" maxlength="4000">${esc(drafts.get('they') ?? '')}</textarea></label><p class="err" role="alert"></p><button class="btn main">להכין תשובה</button></form></section>
+    ${channel('wa', 'וואטסאפ')}${channel('ig', 'אינסטגרם')}
+    ${theirs.length ? `<section class="wide"><h2>בשיחה, מחכים להם</h2>${theirs.map(openLead).join('')}</section>` : ''}
+    <section class="wide"><h2>החיפוש</h2><p>${s.wanted || s.last?.running ? 'מחפש עכשיו.' : s.last ? `החיפוש האחרון: ${esc(s.last.when)}.` : 'עוד לא היה חיפוש מכאן.'}</p>${!s.last?.running && s.last?.said ? `<p class="found">${esc(s.last.said)}</p>` : ''}${s.wanted || s.last?.running ? '' : '<button class="btn" data-search="1">לחפש עוד עכשיו</button>'}</section>
+    <a class="link" href="#">לכל הפרויקטים</a></div>`;
+}
+async function loadLeads() { try { line = await S.load('studio-page', { do: 'leads' }); } catch (e) { if (!fail(e) && !line && onLeads()) main.innerHTML = '<div class="wrap stack"><section><h1 tabindex="-1">לידים</h1><p>הרשימה לא נטענה.</p><button class="btn" data-do="reload">לנסות שוב</button></section></div>'; return; } if (onLeads() && !document.activeElement?.closest?.('form')) { const y = scrollY; leadsPage(); scrollTo(0, y); } }
 
 const noteRow = (n, v) => `<li>${n.at_ms !== null ? (n.version === v?.id && (isFilm(v) || isSound(v)) && v.url ? `<button class="at" data-do="seek" data-ms="${n.at_ms}" aria-label="לנגן מ-${time(n.at_ms)}">${time(n.at_ms)}</button>` : `<span class="at">${time(n.at_ms)}</span>`) : '<span class="at">כללי</span>'}
   <p>${esc(n.text)}</p>${n.state === 'new' ? `<button class="link" data-do="unnote" data-id="${n.id}">למחוק<span class="sr"> את ההערה: ${esc(n.text.slice(0, 60))}</span></button>` : `<span class="sign">${n.state === 'done' ? '✅' : '❌'}<span class="sr">${n.state === 'done' ? 'טופלה' : 'לא בוצעה'}</span></span>`}
@@ -73,10 +105,11 @@ function page(id) {
     ${mine.length ? `<section><h2>ההערות שלך לגרסה הזאת</h2><ul class="says">${mine.sort((a, b) => (a.at_ms ?? -1) - (b.at_ms ?? -1)).map(n => noteRow(n, v)).join('')}</ul></section>` : ''}
     ${openOther.length ? `<section><h2>הערות אחרות שעוד לא טופלו</h2><ul class="says">${openOther.map(n => noteRow(n, v)).join('')}</ul></section>` : ''}
     <section class="talk"><h2>השיחה עם Claude</h2><div id="talk">${talkRows(id)}</div>
-      <form id="chat" data-project="${p.id}" novalidate><label for="msg">מה לעשות עכשיו<textarea id="msg" maxlength="4000">${esc(drafts.get(`c${p.id}`) ?? '')}</textarea></label><p class="err" role="alert"></p><button class="btn main">לשלוח ל-Claude</button></form></section>
+      <form id="chat" data-project="${p.id}" novalidate><label for="msg">מה לעשות עכשיו<textarea id="msg" maxlength="4000">${esc(drafts.get(`c${p.id}`) ?? '')}</textarea></label><label for="bring">לצרף הקלטה, תמונה, PDF או סרטון (עד 12MB)<input id="bring" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,audio/*,.ogg,.opus,.m4a,.mp3"></label><p class="err" role="alert"></p><button class="btn main">לשלוח ל-Claude</button></form></section>
   </div><div class="stack">
     <section><h2>מצב הפרויקט</h2>${p.trouble ? `<p class="hot">${esc(p.trouble)}</p>` : ''}<div class="films">${stageLine(p)}</div>${[p.money && `<p${p.over ? ' class="hot"' : ''}>${esc(p.money)}</p>`, p.due && `<p>${esc(p.due)}</p>`, p.updated && `<p class="dim">עודכן ${esc(p.updated)}</p>`].filter(Boolean).join('')}
       <div class="acts"><button class="btn" data-do="state" data-id="${p.id}" data-value="${p.state === 'paused' ? 'go' : 'stop'}">${p.state === 'paused' ? 'להמשיך את הפרויקט' : 'לעצור את הפרויקט'}</button>${p.stuck && p.state === 'active' ? `<button class="btn" data-do="retry" data-id="${p.id}">לנסות שוב</button>${p.failed ? `<button class="btn" data-do="drop" data-id="${p.id}">לוותר על זה</button>` : ''}` : ''}</div></section>
+    ${data.files.some(f => f.project === id) ? `<details><summary>הקבצים של הפרויקט (${data.files.filter(f => f.project === id).length})</summary><ul class="about">${data.files.filter(f => f.project === id).map(f => `<li>${f.url ? `<a class="link" target="_blank" rel="noopener" href="${esc(f.url)}">${esc(f.title)}</a>` : esc(f.title)}</li>`).join('')}</ul></details>` : ''}
     ${all.length > 1 ? `<details${newer ? ' open' : ''}><summary>כל הגרסאות (${all.length})</summary><ul class="old-v">${all.map(x => `<li><b>${esc(x.item)}${x.answer && x.answer !== 'note' ? ' ✅' : ask(x.id) ? ', מחכה לך' : ''}</b>${x.id === v.id ? '<span class="dim">מוצגת עכשיו</span>' : `<button class="link" data-do="pick" data-id="${x.id}">להציג<span class="sr"> את ${esc(x.item)}</span></button>`}</li>`).join('')}</ul></details>` : ''}
     ${other.length > openOther.length ? `<details><summary>הערות שטופלו (${other.length - openOther.length})</summary><ul class="says">${other.filter(n => n.state !== 'new').map(n => noteRow(n, v)).join('')}</ul></details>` : ''}
     <a class="link" href="#">לכל הפרויקטים</a></div></div>`;
@@ -96,6 +129,7 @@ function write() {
 }
 
 let gone; const tell = (text, undo, stay) => { clearTimeout(gone); toast.innerHTML = `<p>${esc(text)}</p>${undo ? `<button class="link" data-do="undo" data-id="${esc(undo)}">לבטל</button>` : ''}`; if (!stay) gone = setTimeout(() => { toast.innerHTML = ''; }, undo ? 12000 : 7000); };
+const back = (id, was) => { toast.insertAdjacentHTML('beforeend', `<button class="link" data-back="${id}" data-value="un${was}">לבטל</button>`); };
 const NET = 'אין חיבור לשרת. בדוק את האינטרנט ונסה שוב.', OLD = 'זה כבר השתנה. הנה המצב העדכני.';
 const fail = e => { if (e instanceof S.SignedOut) { login('צריך להיכנס שוב. מה שכתבת נשמר כאן.'); return true; } if (e instanceof S.NotHere) { closed(); return true; } return false; };
 // Says only what is known: saved, not saved, or not sure. form = a place for the answer when his words must stay in front of him.
@@ -120,7 +154,7 @@ async function act(body, form) {
 }
 // After the screen changes, another button may stand under the same finger. For a moment no answer and no price can be pressed.
 function still() { calm = Date.now() + 1500; main.classList.add('calm'); setTimeout(() => { if (Date.now() >= calm - 20) main.classList.remove('calm'); }, 1500); }
-function show(focus) { const id = where(), y = scrollY; id ? page(id) : home(); still(); if (id && film(id)) loadTalk(id); if (focus) { scrollTo(0, 0); $('h1')?.focus({ preventScroll: true }); } else scrollTo(0, y); }
+function show(focus) { const id = where(), y = scrollY; id ? page(id) : onLeads() ? leadsPage() : home(); still(); if (onLeads()) loadLeads(); if (id && film(id)) loadTalk(id); if (focus) { scrollTo(0, 0); $('h1')?.focus({ preventScroll: true }); } else scrollTo(0, y); }
 async function refresh(force) {
   const play = $('#play'), typing = $('#note') || document.activeElement?.closest?.('form'); if (!force && (typing || (play && !play.paused))) return; // never pull the page from under him
   const at = play?.currentTime ?? 0, src = play?.id && picked; data = await S.load('studio-page'); loadedAt = Date.now(); show();
@@ -134,7 +168,7 @@ async function follow() {
   if (document.hidden || !data || busy || !S.signedIn() || Date.now() - Math.max(polledAt, loadedAt) < (data.projects.some(p => p.live) || data.talks.length ? 15e3 : 6e4)) return;
   polledAt = Date.now(); const seen = data; let d; try { d = await S.load('studio-page'); } catch (e) { if (e.message !== 'net') fail(e); return; } if (busy || data !== seen) return; // he pressed something meanwhile, and that answer is newer
   for (const p of d.projects) { const el = main.querySelector(`[data-now="${p.id}"]`), old = film(p.id); if (el && el.textContent !== p.now) el.textContent = p.now; if (old) { old.now = p.now; old.live = p.live; } }
-  if (where() && film(where())) loadTalk(where()); data.talks = d.talks; const box = $('#talks'); if (box) { box.hidden = !d.talks.length; box.innerHTML = talks(d.talks); }
+  if (onLeads()) loadLeads(); if (where() && film(where())) loadTalk(where()); data.talks = d.talks; const box = $('#talks'); if (box) { box.hidden = !d.talks.length; box.innerHTML = talks(d.talks); }
   const play = $('#play'); if (shape(d) === shape(data) || $('#note') || main.contains(document.activeElement?.closest?.('form')) || (play && !play.paused)) return;
   const at = play?.currentTime ?? 0, was = where(), pick = picked; data = d; loadedAt = Date.now(); const open = [...main.querySelectorAll('details')].map(x => x.open); show();
   main.querySelectorAll('details').forEach((x, i) => { if (open[i]) x.open = true; }); if (at && $('#play') && was === where() && pick === picked) seekTo($('#play'), at);
@@ -152,22 +186,37 @@ async function start() {
   catch (e) { if (!fail(e)) main.innerHTML = '<div class="wait"><p>הסטודיו לא נטען. בדוק את האינטרנט ונסה שוב.</p><button class="btn" data-do="again">לנסות שוב</button></div>'; }
 }
 
+const KIND = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'video/mp4': 'mp4', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac' }, ENDS = { opus: 'ogg', ogg: 'ogg', m4a: 'm4a', mp3: 'mp3', pdf: 'pdf', jpg: 'jpg', jpeg: 'jpg', png: 'png', webp: 'webp', mp4: 'mp4', aac: 'aac', amr: 'amr' };
+// One file goes straight to the private storage. Returns why it did not, or nothing.
+async function bring(project, file) {
+  const type = KIND[file.type] ?? ENDS[file.name.split('.').pop().toLowerCase()]; if (!type) return 'סוג קובץ שאני לא מקבל.'; if (file.size > 12 * 1048576) return 'גדול מדי. אפשר עד 12MB.';
+  tell(`מעלה: ${file.name}`, null, true);
+  try { const up = await S.load('studio-page', { do: 'upload', project, type, bytes: file.size }); if (!up.saved) return up.said;
+    const r = await fetch(up.url, { method: 'PUT', body: file, headers: { 'Content-Type': up.type }, credentials: 'omit' }); if (!r.ok) return 'לא נשמר. נסה שוב.';
+    await S.load('studio-page', { do: 'file', project, type, file: up.file, bytes: file.size, name: file.name }); } catch (e) { return fail(e) ? 'צריך להיכנס שוב.' : NET; }
+}
 addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, err = f.querySelector('.err'), b = f.querySelector('.btn.main'); if (b.getAttribute('aria-disabled') === 'true') return;
   const wait = on => { b.setAttribute('aria-disabled', on); }; err.textContent = '';
   if (f.id === 'login') { const code = $('#code'); if (!code.value.trim()) { err.textContent = 'צריך להקליד את הקוד שהבוט שלח.'; code.focus(); return; } wait(true); let r; try { r = await S.signIn(code.value); } catch { r = 'net'; } if (r === 'ok') return start(); wait(false); err.textContent = LOGIN[r]; code.focus(); code.select(); return; }
   if (f.id === 'note') { const say = $('#say'); if (!say.value.trim()) { err.textContent = 'כתוב מה לתקן.'; say.focus(); return; } wait(true); const key = `v${f.dataset.version}`, whole = $('#whole')?.value;
     picked = Number(f.dataset.version); const ok = await act({ do: 'note', version: Number(f.dataset.version), text: say.value, ...(f.dataset.ms && !whole ? { at_ms: Number(f.dataset.ms) } : {}) }, err); if (ok) drafts.delete(key); else wait(false); return; }
-  if (f.id === 'chat') { const m = $('#msg'), key = `c${f.dataset.project}`; if (!m.value.trim()) { err.textContent = 'כתוב מה לעשות.'; m.focus(); return; } wait(true); drafts.set(key, m.value);
-    if (await act({ do: 'task', project: Number(f.dataset.project), text: m.value }, err)) { drafts.delete(key); if ($('#msg')) $('#msg').value = ''; } else wait(false); return; }
+  if (f.id === 'chat') { const m = $('#msg'), key = `c${f.dataset.project}`; const picked_ = [...$('#bring').files]; if (!m.value.trim() && !picked_.length) { err.textContent = 'כתוב מה לעשות.'; m.focus(); return; } wait(true); drafts.set(key, m.value); const project = Number(f.dataset.project), words = m.value.trim() ? m.value : 'תעבור על הקבצים שהוספתי, ותגיד לי מה צריך לעשות.';
+    for (const file of picked_) { const why = await bring(project, file); if (why) { err.textContent = `${file.name}: ${why}`; wait(false); return; } } $('#bring').value = '';
+    if (await act({ do: 'task', project, text: words }, err)) { drafts.delete(key); if ($('#msg')) $('#msg').value = ''; } else wait(false); return; }
+  if (f.id === 'answered') { const who = $('#who'), they = $('#they'), l = line.sent.find(x => x.name === who.value.trim()) ?? line.open.find(x => x.name === who.value.trim()); if (!l) { err.textContent = 'בחר שם מהרשימה שנפתחת.'; who.focus(); return; } if (!they.value.trim()) { err.textContent = 'הדבק מה הם כתבו.'; they.focus(); return; }
+    wait(true); drafts.set('who', who.value); drafts.set('they', they.value); if (await act({ do: 'lead', lead: l.id, value: 'reply', text: they.value }, err)) { drafts.delete('who'); drafts.delete('they'); if ($('#who')) { $('#who').value = ''; $('#they').value = ''; } loadLeads(); } else wait(false); return; }
   if (f.id === 'new') { const to = $('#to').value, name = $('#name'), what = $('#what');
     if (!to && !name.value.trim()) { err.textContent = 'כתוב שם לפרויקט.'; name.focus(); return; } if (to && !what.value.trim()) { err.textContent = 'כתוב מה לעשות.'; what.focus(); return; }
     wait(true); drafts.set('new', what.value); drafts.set('name', name.value); const ok = await act(to ? { do: 'task', project: Number(to), text: what.value } : { do: 'new', name: name.value, text: what.value }, err); if (ok) { drafts.delete('new'); drafts.delete('name'); if ($('#what')) { $('#what').value = ''; $('#name').value = ''; } } else wait(false); }
 });
 addEventListener('change', e => { if (e.target.id !== 'to') return; const task = !!e.target.value; $('#namebox').hidden = task; $('#whatlabel').textContent = task ? 'מה לעשות' : 'מה הלקוח ביקש'; $('#new .btn').textContent = task ? 'להוסיף משימה' : 'לפתוח'; });
-addEventListener('input', e => { if (e.target.id === 'msg') drafts.set(`c${e.target.closest('form').dataset.project}`, e.target.value); if (e.target.id === 'what') drafts.set('new', e.target.value); if (e.target.id === 'name') drafts.set('name', e.target.value); });
+addEventListener('input', e => { if (['who', 'they'].includes(e.target.id)) drafts.set(e.target.id, e.target.value); if (e.target.id === 'msg') drafts.set(`c${e.target.closest('form').dataset.project}`, e.target.value); if (e.target.id === 'what') drafts.set('new', e.target.value); if (e.target.id === 'name') drafts.set('name', e.target.value); });
 addEventListener('click', async e => {
   const a = e.target.closest('a[data-version]'); if (a) { picked = Number(a.dataset.version); if (a.dataset.note) addEventListener('hashchange', () => write(), { once: true }); return; }
+  const copy = e.target.closest('[data-copy]'); if (copy) { navigator.clipboard?.writeText(copy.dataset.copy).then(() => tell('ההודעה הועתקה. הדבק אותה בצ׳אט, ואז חזור ולחץ "שלחתי".'), () => tell('לא הצלחתי להעתיק. סמן את ההודעה והעתק ביד.')); return; } // the link itself opens the profile
+  const p = e.target.closest('[data-lead],[data-hold],[data-search]'); if (p) { const { lead, value, hold, off } = p.dataset; p.setAttribute('aria-disabled', 'true'); if (await act(lead ? { do: 'lead', lead: Number(lead), value } : hold ? { do: 'leads_hold', channel: hold, off: Boolean(off) } : { do: 'leads_search' })) { if (['sent', 'skip'].includes(value)) back(Number(lead), value); await loadLeads(); } p.removeAttribute('aria-disabled'); return; }
+  const u = e.target.closest('[data-back]'); if (u) { await act({ do: 'lead', lead: Number(u.dataset.back), value: u.dataset.value }); return loadLeads(); }
   const b = e.target.closest('[data-do]'); if (!b) return; const { do: what, id, value } = b.dataset;
   if (what === 'write') return write(); if (what === 'close') { const id = where(), v = data.versions.find(x => x.id === Number($('#note')?.dataset.version)); if (!id || !v) return show(); $('#writebox').innerHTML = writeButton(v); $('#writebox button').focus(); return; } if (what === 'again') return start();
   if (what === 'reload') { try { await refresh(true); } catch (x) { if (!fail(x)) tell(NET); } return; }
