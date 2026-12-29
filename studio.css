@@ -99,3 +99,4 @@ nav .i,nav a{position:relative}nav .i{display:grid}.i>b{position:absolute;inset-
 @media(prefers-reduced-motion:reduce){.studio *,.studio *::before{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.me .words{border:1px solid}.steps i.on,.marks i,.st,.thinking i{background:CanvasText;forced-color-adjust:none}.seg [aria-pressed=true]{border:2px solid}.st:not(.amber,.new,.pulse){background:none}}
 #sheet::backdrop{background:#0009}
+.thinking #now{display:grid;margin-inline-start:6px;min-inline-size:0;font-variant-numeric:tabular-nums}.thinking #now span{color:var(--ink2);margin:0;overflow-wrap:anywhere}.thinking #now small{font-size:.84rem}.thinking i{flex:none}.thinking .link{margin-inline-start:auto;flex:none}#chips small,.via[data-up]{color:var(--ink3);font-size:.8rem;font-variant-numeric:tabular-nums;flex:none}#chips small:not(:empty){margin-inline-start:6px}.via[data-up]:empty{display:none}
