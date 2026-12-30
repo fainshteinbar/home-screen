@@ -189,3 +189,6 @@ html{min-block-size:var(--t,100dvh)}.studio.keys{position:fixed;inset-inline:0;i
 /* A question about a film: the film gives way, so the buttons are whole on the first screen. */
 @media(max-width:899px){main:has(.choose) .view :is(video,img){max-block-size:min(40dvh,calc(var(--h,100dvh)*.4))}}
 .look.ear{display:inline-flex;align-items:center;gap:10px;min-block-size:48px;padding:8px 16px;background:var(--soft);line-height:1.4;color:var(--ink)}.look.ear svg{inline-size:18px;block-size:18px;fill:currentColor;stroke:none;flex:none}
+/* A picture that is still on its way is as small as one that arrived, and a long address never covers the buttons beside it. */
+.talk>ul>li>img,.talk li .look img{display:block;max-inline-size:min(100%,320px);max-block-size:46dvh;border-radius:16px}.talk li .look:has(img){max-inline-size:min(100%,320px)}
+#bar .t{min-inline-size:0}#bar h1{max-inline-size:100%;overflow-x:clip;overflow-y:visible}
