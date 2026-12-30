@@ -12,7 +12,7 @@ const plain = (v, cur = 'ILS', d = 0) => `${v < 0 ? 'מינוס ' : ''}${num(v, 
 const date = d => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}`;
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
-const SOURCE = { card_sms: 'הודעת SMS מהכרטיס', card_file: 'קובץ של הכרטיס', kplus: 'התראה של K PLUS', receipt: 'קבלה ממערכת המסמכים', cash: 'מזומן, נרשם בוואטסאפ', manual: 'נרשם בוואטסאפ' };
+const SOURCE = { card_sms: 'הודעת SMS מהכרטיס', card_file: 'קובץ של הכרטיס', kplus: 'התראה של קסיקורן', receipt: 'קבלה ממערכת המסמכים', cash: 'מזומן, נרשם בוואטסאפ', manual: 'נרשם בוואטסאפ' };
 const KIND = { expense: 'הוצאה', income: 'הכנסה', refund: 'זיכוי', withdrawal: 'משיכת מזומן', transfer: 'העברה בין החשבונות שלכם', card_payment: 'חיוב חודשי של הכרטיס', review: 'מחכה לתשובה' };
 const SKIPPED = { withdrawal: 'לא נספרה', transfer: 'לא נספרה', card_payment: 'לא נספר' };
 const WHY = {
@@ -21,7 +21,7 @@ const WHY = {
   card_payment: 'לא נספר. הקניות בכרטיס כבר נספרו אחת אחת.', review: 'עוד לא נספר. הבוט מחכה לתשובה שלכם בוואטסאפ: הכנסה או העברה.' };
 const ASIDE = { withdrawal: 'עבר לארנק. נספר כשמשלמים ממנו.', transfer: 'הכסף נשאר אצלכם.', card_payment: 'הקניות עצמן כבר נספרו.' };
 const COUNTED = ['expense', 'refund', 'income'];
-const name = x => x.merchant ?? x.note ?? (['income', 'withdrawal', 'transfer', 'card_payment'].includes(x.kind) ? KIND[x.kind] : x.kind === 'review' ? 'כסף שנכנס' : x.source === 'kplus' ? 'תשלום ב-K PLUS' : 'בלי שם עסק');
+const name = x => x.merchant ?? x.note ?? (['income', 'withdrawal', 'transfer', 'card_payment'].includes(x.kind) ? KIND[x.kind] : x.kind === 'review' ? 'כסף שנכנס' : x.source === 'kplus' ? 'תשלום בקסיקורן' : 'בלי שם עסק');
 const icon = (d, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, GO = icon('M15 5l-7 7 7 7', 'go');
 const nMoves = n => n === 1 ? 'תנועה אחת' : `${n} תנועות`;
 
@@ -46,7 +46,7 @@ function headline(cmp) {
   return `יצאו ${money(Math.abs(cmp.diff))} ${cmp.diff > 0 ? 'יותר' : 'פחות'} מאשר ${when}${lead ? `. בעיקר: ${esc(lead.name)}` : ''}`;
 }
 
-const NAME = { discount: 'דיסקונט', kplus: 'K PLUS' };
+const NAME = { discount: 'דיסקונט', kplus: 'קסיקורן' };
 // Where we stand today: what is in the bank, what is about to leave and what should come in. The server computes it with the bot's own code.
 function now_() {
   const p = data.picture, ago = d => ['היום', 'אתמול'][C.daysBetween(d, p.today)] ?? `ב-${date(d)}`, known = Object.keys(NAME).filter(k => p.accounts[k]), missing = Object.keys(NAME).filter(k => !p.accounts[k]);
@@ -64,7 +64,7 @@ function now_() {
     ${p.rest === null ? '' : `<div class="rest${low ? ' low' : ''}"><p>אחרי זה יישאר בדיסקונט</p><b>${money(p.rest)}</b><p>${low && p.overdraft ? (p.rest < -p.overdraft ? `זה מעבר למסגרת של ${money(p.overdraft)}. ` : `זה בתוך המסגרת של ${money(p.overdraft)}. `) : ''}${p.near ? `אם ייכנס כל מה שאמור להיכנס עד אז: ${money(p.rest + p.near)}.` : 'בלי הכנסות חדשות.'}</p></div>`}</section>
     ${p.later.length ? `<section><h2>בהמשך</h2><ul class="list">${p.later.map(bill).join('')}</ul></section>` : ''}
   </div><div>
-    <section><h2>אמור להיכנס</h2>${p.expected.length ? `<p class="sub">לפי מערכת המסמכים.</p><ul class="list">${p.expected.map(x => `<li><span>${x.invoice ? 'חשבונית פתוחה' : 'קבלה יצאה, הכסף עוד לא הגיע'}${x.due ? `<small class="${x.late ? 'old' : ''}">${x.late ? 'התאריך עבר: ' : 'עד '}${date(x.due)}</small>` : ''}</span><b>${both(x)}</b></li>`).join('')}</ul>` : '<p class="empty">אין חשבוניות פתוחות.</p>'}</section>
+    <section><h2>אמור להיכנס</h2>${p.expected.length ? `<p class="sub">לפי מערכת המסמכים.</p><ul class="list">${p.expected.map(x => `<li><span>${x.invoice ? 'חשבון פתוח' : 'קבלה יצאה, הכסף עוד לא הגיע'}${x.due ? `<small class="${x.late ? 'old' : ''}">${x.late ? 'התאריך עבר: ' : 'עד '}${date(x.due)}</small>` : ''}</span><b>${both(x)}</b></li>`).join('')}</ul>` : '<p class="empty">אין חשבונות פתוחים.</p>'}</section>
     <section class="exit"><h2>הכניסה למסך</h2><button class="more" id="out">יציאה מהמכשיר הזה</button> <button class="more" id="outall">יציאה מכל המכשירים שלי</button></section>
   </div></div>`;
 }
@@ -281,22 +281,28 @@ main.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id ===
 async function start(focus) {
   if (!S.demo && self !== top) { main.innerHTML = '<p class="wait">המסך נפתח רק בכתובת שלו.</p>'; return; } // never inside another site's page
   if (!S.signedIn()) return login();
-  try { data = await S.load(); }
+  const c = data ? null : S.lastHome?.(); if (c?.rows) { data = c; open(focus); return fresher(true); } // the last picture at once, the fresh one a moment later
+  try { data = await S.load(); S.rememberHome?.(data); }
   catch (e) {
     if (e instanceof S.SignedOut) return login('הכניסה פגה. צריך קוד חדש מהבוט.');
     main.innerHTML = '<div class="wait" role="alert"><h1 class="sr">הכלכלה שלנו</h1><p>לא הצלחתי לטעון את הנתונים. בדקו את החיבור לאינטרנט.</p><button class="more" id="retry">ניסיון נוסף</button></div>';
     $('#retry').onclick = () => { main.innerHTML = '<p class="wait" role="status">טוען את הנתונים</p>'; start(true); }; return;
   }
+  open(focus);
+}
+function open(focus) {
   loadedAt = Date.now(); month = now(); filter = CLEAR(); shown = 60; $('#demo').hidden = !S.demo; $('nav').hidden = false; $('#tostudio').hidden = !data.studio;
   const v = location.hash.slice(1); view = v in VIEWS ? v : 'now';
   render(focus); keep();
 }
 // Coming back to the screen after a while brings fresh numbers, without moving the person from where they are.
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden || !data || Date.now() - loadedAt < 12e4 || sheet.open || document.activeElement?.id === 'q') return;
-  loadedAt = Date.now();
-  try { const fresh = await S.load(); if (!data || sheet.open) return; const wasNow = month === now(); data = fresh; if (wasNow) month = now(); const y = scrollY; render(); scrollTo(0, y); }
-  catch (e) { if (e instanceof S.SignedOut) login('הכניסה פגה. צריך קוד חדש מהבוט.'); }
+  if (document.hidden || !data || Date.now() - loadedAt < 1e4 || sheet.open || document.activeElement?.id === 'q') return;
+  loadedAt = Date.now(); fresher();
 });
+async function fresher(first) {
+  try { const fresh = await S.load(); S.rememberHome?.(fresh); if (!data || sheet.open || document.activeElement?.id === 'q') return; const wasNow = month === now(); data = fresh; if (wasNow) month = now(); const y = scrollY; render(); scrollTo(0, y); }
+  catch (e) { if (e instanceof S.SignedOut) login('הכניסה פגה. צריך קוד חדש מהבוט.'); else if (first && data) main.insertAdjacentHTML('afterbegin', '<p class="empty" role="alert">אין חיבור כרגע. אלה המספרים מהפעם הקודמת.</p>'); }
+}
 try { history.scrollRestoration = 'manual'; } catch { /* not available in some frames */ }
 start();
