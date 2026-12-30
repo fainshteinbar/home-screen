@@ -26,7 +26,7 @@ const hour = d => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-di
 const ago = s => { const d = new Date(s), m = Math.floor((Date.now() - d) / 6e4); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m === 1 ? 'דקה' : `${m} דק׳`}` : d.toDateString() === new Date().toDateString() ? hour(d) : day(d); };
 
 // Claude's words: headings, lists, tables, code, bold and links. Everything is escaped first, and only these tags are ever made.
-const LINK = (u, t) => `<a class="link" target="_blank" rel="noopener noreferrer" href="${u}">${t ?? u.slice(8).split('/')[0]}</a>`;
+const LINK = (u, t) => `<a class="link" target="_blank" rel="noopener noreferrer" href="${u}">${t ?? (/^https:\/\/[^/]*seedance2-pro\.com\//.test(u) ? 'לצפייה' : u.slice(8).split('/')[0])}</a>`; // Kinovi keeps its files at an address with another model's name in it
 const dirOf = s => /[\u0590-\u05FF]/.test(s) ? 'rtl' : 'ltr';
 const inline = s => { const keep = [], hold = h => '\u0001' + (keep.push(h) - 1) + '\u0002', back = t => t.replace(/\u0001(\d+)\u0002/g, (_, i) => back(keep[i]));
  return back(esc(String(s).replace(/[\u0001\u0002]/g, '')).replace(/`([^`\n]+)`/g, (_, c) => hold('<code dir="ltr">' + c + '</code>')).replace(/\[([^\]\n]+)\]\((https:\/\/[^\s)<]+)\)/g, (_, t, u) => hold(LINK(u, t))).replace(/https:\/\/[^\s<\u0001]+/g, u => { const end = /[.,;:]+$/.exec(u)?.[0] ?? ''; return hold(LINK(end ? u.slice(0, -end.length) : u)) + end; }).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^\w*])\*([^*\s][^*\n]*)\*(?![\w*])/g, '$1<b>$2</b>')); };
