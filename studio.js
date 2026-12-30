@@ -370,7 +370,7 @@ async function follow() { for (;;) { // one open question to the server: it answ
 let busy = 0; async function act(body, form, undo) {
   busy++;
   try { let r; try { r = await API(body); } catch (e) { if (fail(e)) return false; const old = e.message === 'bad'; if (form && !old) { form.textContent = 'אין תשובה מהשרת, ולא בטוח שנשמר. המילים נשארו כאן, ואפשר לשלוח שוב.'; return false; } pull().catch(fail); tell(old ? CHANGED : 'אין תשובה מהשרת. בעוד רגע תראה כאן מה באמת נשמר.'); return false; }
-    if (r.saved === false) { if (form) form.textContent = r.said; else tell(r.said); return false; }
+    if (r.saved === false) { act.why = r.said; if (form) form.textContent = r.said; else tell(r.said); return false; }
     tell(r.said, undo ?? (r.undo ? body.decision : null)); if (sheet.open && form) sheet.close(); await pull().catch(fail); return r; } finally { busy--; } }
 
 function closed() { tabs.hidden = dock.hidden = true; head('הסטודיו'); main.innerHTML = `<div class="wrap">${empty('הסטודיו פתוח רק לעסק.', '<a class="btn" href="./">למסך של הבית</a>')}</div>`; }
@@ -460,7 +460,7 @@ addEventListener('click', async e => {
   if (['make', 'answer'].includes(what) && Date.now() < calm) return; // after the screen changed, another button may stand under the same finger
   if (what === 'state' && value === 'done') { sheet.close(); if (await act({ do: 'state', project: Number(id), value })) location.hash = '#chats'; return; }
   b.disabled = true; const n = Number(id);
-  const ref = at().ref; if (await act(what === 'answer' ? { do: 'answer', decision: id, value } : what === 'undo' ? { do: 'undo', decision: id } : what === 'make' ? { do: 'make', make: id, value } : what === 'unnote' ? { do: 'unnote', note: n } : what === 'state' ? { do: 'state', project: n, value } : { do: what, project: n })) { if (ref) loadChat(ref); else if (!typing()) redraw(); } b.disabled = false;
+  const ref = at().ref; act.why = ''; if (await act(what === 'answer' ? { do: 'answer', decision: id, value } : what === 'undo' ? { do: 'undo', decision: id } : what === 'make' ? { do: 'make', make: id, value } : what === 'unnote' ? { do: 'unnote', note: n } : what === 'state' ? { do: 'state', project: n, value } : { do: what, project: n })) { if (ref) loadChat(ref); else if (!typing()) redraw(); } else if (act.why && what === 'make') { const c = b.closest('.card'); c?.querySelector('.hot')?.remove(); c?.querySelector('.acts')?.insertAdjacentHTML('beforebegin', `<p class="hot" role="status">${esc(act.why)}</p>`); } b.disabled = false;
 });
 for (const n of ['pause', 'ended', 'webkitendfullscreen']) main.addEventListener(n, settle, true); sheet.addEventListener('close', settle); main.addEventListener('focusout', settle);
 main.addEventListener('scroll', () => { places.set(location.hash, main.scrollTop); }, { passive: true });
