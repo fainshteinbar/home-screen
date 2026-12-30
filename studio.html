@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="studio.webmanifest">
 <link rel="apple-touch-icon" href="studio-180.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307071c'/%3E%3Cpath d='M11 9l12 7-12 7z' fill='%2300c2ff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-42 -41 184 184'%3E%3Crect x='-42' y='-41' width='184' height='184' rx='42' fill='%2307071C'/%3E%3Cg fill='%23F4F0E8'%3E%3Cpath d='M0 53V50A50 50 0 0 1 100 50V53H72.500V50A22.500 22.500 0 0 0 27.500 50V53Z'/%3E%3Crect y='64' width='45' height='40' rx='1.200'/%3E%3C/g%3E%3Ccircle cx='80' cy='84' r='20' fill='%2300C2FF'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/noto-sans-hebrew-var-hebrew.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://use.typekit.net" crossorigin>
 <link rel="modulepreload" href="source.js">
@@ -36,7 +36,9 @@
     <button class="icon send" id="send" aria-label="לשלוח"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
   </div>
 </form>
+<aside id="pane" aria-label="העבודה בפרויקט" hidden></aside>
 <nav id="tabs" aria-label="ראשי" hidden>
+  <a class="logo" href="#" aria-label="bfain Studio, לדף הבית" dir="ltr"><svg viewBox="0 0 41 19.500" aria-hidden="true"><path d="M7.135 18.947C10.495 18.947 13.607 16.773 13.607 13.018C13.607 11.237 12.773 9.656 11.131 8.519C12.015 7.705 12.430 6.691 12.430 5.408C12.430 1.973 10.004 0.540 6.621 0.540L0.762 0.540L0.762 18.947L7.135 18.947M4.560 15.487L4.560 10.745L7.257 10.745C8.827 10.745 9.710 11.659 9.710 13.141C9.710 14.573 8.827 15.487 7.257 15.487L4.560 15.487M4.560 7.409L4.560 4.000L6.472 4.000C7.527 4.000 8.533 4.295 8.533 5.704C8.533 6.469 8.312 7.409 6.472 7.409L4.560 7.409"/><path d="M22.920 0.657L22.920 4.325C22.168 4.325 21.636 4.458 21.324 4.723C21.014 4.989 20.859 5.448 20.859 6.100L20.859 6.592L22.679 6.592L22.679 10.104L20.859 10.104L20.859 18.947L16.549 18.947L16.549 10.104L15.079 10.104L15.079 6.592L16.549 6.592L16.549 5.605C16.549 3.795 17.033 2.516 18.000 1.768C18.972 1.028 20.612 0.657 22.920 0.657"/><g transform="translate(25.150 3.036) scale(0.153)"><g><path d="M0 53V50A50 50 0 0 1 100 50V53H72.500V50A22.500 22.500 0 0 0 27.500 50V53Z"/><rect y="64" width="45" height="40" rx="1.200"/></g><circle cx="80" cy="84" r="20" class="dot"/></g></svg><b>Studio</b></a>
   <a class="tab dk" href="#new"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.500V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5.500M17.500 3.500l3 3L12 15l-3.500.5.5-3.500z"/></svg></span>שיחה חדשה</a>
   <a class="tab" href="#"><span class="i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.500a.5.500 0 0 1-.5.500H15v-6H9v6H4.500a.5.500 0 0 1-.5-.5z"/></svg></span>בית</a>
   <a class="tab" href="#chats"><span class="i"><svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.500 7.500 0 0 1-11 6.600L4 20l1.400-4.600A7.500 7.500 0 1 1 20 12z"/></svg><svg class="dk" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"/></svg><b hidden></b></span><span class="fo">שיחות</span><span class="dk">חיפוש</span></a>
