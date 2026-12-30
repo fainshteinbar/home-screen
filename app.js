@@ -293,7 +293,7 @@ async function start(focus) {
 function open(focus) {
   loadedAt = Date.now(); month = now(); filter = CLEAR(); shown = 60; $('#demo').hidden = !S.demo; $('nav').hidden = false; $('#tostudio').hidden = !data.studio;
   const v = location.hash.slice(1); view = v in VIEWS ? v : 'now';
-  render(focus); keep();
+  render(focus); keep(); setTimeout(() => { if (!document.hidden) fresher(); }, 5000); // new receipts arrive behind the first answer
 }
 // Coming back to the screen after a while brings fresh numbers, without moving the person from where they are.
 document.addEventListener('visibilitychange', async () => {
