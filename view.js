@@ -1,0 +1,73 @@
+// Everything that is seen or heard opens here: a film or a picture over the whole screen, a sound in a row that plays in its place. The studio and the client's page use the same one.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), pic = (d, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const PLAY = pic('M8 5.500v13l11-6.500z', 'full'), PAUSE = pic('M8 5v14M16 5v14'), SHARE = pic('M12 15V4M8 7.500L12 3.500l4 4M6 11.500H5V20h14v-8.500h-1');
+const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, wait = ms => new Promise(ok => setTimeout(ok, ms));
+export const endOf = u => [...String(u ?? '').matchAll(/\.(mp4|mov|m4v|webm|mp3|m4a|ogg|aac|wav|jpe?g|png|webp|gif|pdf|zip)(?=\?|#|$)/gi)].at(-1)?.[1].toLowerCase() ?? '';
+export const lookKind = t => /^(mp4|mov|m4v|webm)$/.test(t) ? 'film' : /^(mp3|m4a|ogg|aac|wav)$/.test(t) ? 'sound' : /^(jpe?g|png|webp|gif)$/.test(t) ? 'picture' : 'file';
+export const bareUrl = u => /\/bot\/stock\?/.test(u ?? '') ? `stock:${new URL(u).searchParams.get('f')}` : String(u ?? '').replace(/[?#].*$/, '');
+const say = { he: { close: 'סגירה', next: 'הבא', prev: 'הקודם', note: 'להעיר על הרגע', note0: 'להעיר', send: 'לשלוח', again: 'לנסות שוב', no: 'הקובץ לא נטען.', loading: 'טוען', play: 'לנגן', pause: 'לעצור', where: 'המקום בהקלטה', ready: 'מוכן. לחץ לשליחה', of: 'מתוך', bad: 'לא הצלחתי להוריד', saved: 'נשמר בהורדות.' }, en: { close: 'Close', next: 'Next', prev: 'Previous', send: 'Save', again: 'Try again', no: 'This file did not load.', loading: 'Loading', play: 'Play', pause: 'Pause', where: 'Position', ready: 'Ready. Tap to save', of: 'of', bad: 'Could not download', saved: 'Saved to your downloads.' } };
+let w = say.he, fresh = async x => x.url, tell = () => {};
+export const setup = o => { if (o.lang) w = say[o.lang]; fresh = o.fresh ?? fresh; tell = o.tell ?? tell; };
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older phone */ } // heard also when the phone's side switch is on silent
+
+/* ---------- a film or a picture, over the whole screen ---------- */
+let box = null, all = [], n = 0, how = {}, turn = 0;
+export const viewOpen = () => Boolean(box?.open), viewing = () => viewOpen() ? { item: all[n], at: box.querySelector('video')?.currentTime ?? 0 } : null;
+const stop = () => { for (const m of box.querySelectorAll('video,audio')) { m.onerror = null; m.pause(); m.removeAttribute('src'); m.load(); } };
+function make() { box = document.createElement('dialog'); box.className = 'lens'; box.setAttribute('aria-labelledby', 'view-t'); document.body.append(box);
+  box.addEventListener('close', () => { turn++; stop(); box.innerHTML = ''; document.exitFullscreen && document.fullscreenElement && document.exitFullscreen().catch(() => {}); how.done?.(); });
+  box.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) { if (e.target.matches('.stage')) box.close(); return; } const k = b.dataset.v; if (k === 'x') box.close(); if (k === '+') go(n + 1); if (k === '-') go(n - 1); if (k === 'again') draw(); if (k === 'say') b.classList.toggle('all'); if (k === 'send') send(b); if (k === 'note') { const v = viewing(); box.close(); how.note(v.item, v.at); } });
+  box.addEventListener('keydown', e => { if (e.target.closest('video')) return; if (e.key === 'ArrowLeft') go(n + 1); if (e.key === 'ArrowRight') go(n - 1); });
+  let from = null; box.addEventListener('touchstart', e => { const t = e.touches[0], r = box.querySelector('.stage')?.getBoundingClientRect(); from = e.touches.length === 1 && r && t.clientY > r.top && t.clientY < r.bottom - 110 ? [t.clientX, t.clientY] : null; }, { passive: true });
+  box.addEventListener('touchend', e => { if (!from) return; const t = e.changedTouches[0], x = t.clientX - from[0], y = t.clientY - from[1]; from = null; if (y > 90 && Math.abs(x) < 70) return box.close(); if (Math.abs(x) > 60 && Math.abs(y) < 60) go(n + (x > 0 ? 1 : -1)); }, { passive: true }); }
+const go = i => { if (i < 0 || i >= all.length) return; n = i; draw(); };
+export function openView(list, i = 0, o = {}) { if (!box) make(); snd.pause(); all = list; n = Math.max(0, i); how = o; if (!box.open) box.showModal(); draw(); }
+export const closeView = () => { if (viewOpen()) box.close(); };
+async function send(b) { const x = all[n], was = b.innerHTML; b.disabled = true; try { await giveFiles([x], p => { b.textContent = p === null ? w.ready : `${p}%`; }, b); } finally { b.disabled = false; if (b.textContent !== w.ready) b.innerHTML = was; } }
+function draw() { const x = all[n], mine = ++turn, k = lookKind(x.type); stop();
+  box.innerHTML = `<header><button class="icon" data-v="x" aria-label="${w.close}">${pic('M6 6l12 12M18 6L6 18')}</button><div><b id="view-t" dir="auto">${esc(x.name)}</b>${all.length > 1 ? `<small>${n + 1} ${w.of} ${all.length}</small>` : ''}</div></header>
+    <div class="stage"><p class="load" role="status">${w.loading}</p></div>
+    ${x.detail ? `<p class="say" dir="auto" data-v="say">${esc(x.detail)}</p>` : ''}<footer>${all.length > 1 ? `<button class="icon" data-v="-" aria-label="${w.prev}"${n ? '' : ' disabled'}>${pic('M9 5l7 7-7 7')}</button>` : ''}<div>${how.note ? `<button class="btn" data-v="note">${k === 'film' ? w.note : w.note0}</button>` : ''}${how.more?.(x) ?? ''}<button class="btn" data-v="send">${SHARE}${w.send}</button></div>${all.length > 1 ? `<button class="icon" data-v="+" aria-label="${w.next}"${n < all.length - 1 ? '' : ' disabled'}>${pic('M15 5l-7 7 7 7')}</button>` : ''}</footer>`;
+  const st = box.querySelector('.stage'), load = st.firstChild, here = () => mine === turn && box.open; let tried = 0, stuck;
+  const lost = () => { clearTimeout(stuck); if (here()) st.innerHTML = `<p class="load">${w.no} <button class="btn" data-v="again">${w.again}</button></p>`; };
+  if (k === 'picture') { const m = new Image(); m.alt = x.name; m.onload = () => { if (here()) load.remove(); }; m.onerror = async () => { if (!here()) return; if (tried++) return lost(); const u = await fresh(x).catch(() => null); if (!here()) return; if (!u) return lost(); x.url = u; m.src = u; }; m.src = x.url; st.append(m); return; }
+  const m = document.createElement(k === 'sound' ? 'audio' : 'video'); m.controls = true; m.playsInline = true; m.autoplay = true; m.preload = 'auto'; m.setAttribute('aria-label', x.name); if (x.poster) m.poster = x.poster;
+  // An address that ended, or a server that keeps silent, gets one new address by itself, and goes on from the same second.
+  const retry = async () => { clearTimeout(stuck); if (!here()) return; const at = m.currentTime || 0; if (tried++) return lost(); const u = await fresh(x).catch(() => null); if (!here()) return; if (!u) return lost(); x.url = u; m.src = u; if (at) m.addEventListener('loadedmetadata', () => { m.currentTime = at; }, { once: true }); m.play()?.catch(() => {}); watch(); }; if (how.from) { const from = how.from; how.from = 0; m.addEventListener('loadedmetadata', () => { m.currentTime = from; }, { once: true }); }
+  const watch = () => { clearTimeout(stuck); stuck = setTimeout(() => { if (here() && m.readyState < 1) retry(); }, 15000); };
+  m.onerror = retry; m.onloadedmetadata = () => { clearTimeout(stuck); load.remove(); }; m.src = x.url; st.append(m); watch(); m.play()?.catch(() => {}); } // his press opened it, so it plays with its sound. A browser that refuses waits for the play button
+
+/* ---------- a sound, in its place ---------- */
+const snd = new Audio(); snd.preload = 'none'; let song = null, tried = 0; const songs = new Map();
+export const earHtml = x => { const k = bareUrl(x.url); songs.set(k, x); return `<div class="ear" data-song="${esc(k)}"><button class="go" data-ear aria-label="${w.play}: ${esc(x.name)}">${PLAY}</button><div><b dir="auto">${esc(x.name)}</b><span dir="ltr"><input type="range" min="0" max="1000" value="0" aria-label="${w.where}"><small>0:00</small></span></div></div>`; };
+export const songNow = () => song && !snd.paused ? song : null;
+const paint = () => { for (const r of document.querySelectorAll('.ear')) { const on = r.dataset.song === song, run = on && !snd.paused, b = r.querySelector('.go'), i = r.querySelector('input'), d = on && Number.isFinite(snd.duration) ? snd.duration : 0; if (b.on !== run) { b.on = run; b.innerHTML = run ? PAUSE : PLAY; b.setAttribute('aria-label', `${run ? w.pause : w.play}: ${songs.get(r.dataset.song)?.name ?? ''}`); }
+  if (!i.held) { i.value = d ? Math.round(snd.currentTime / d * 1000) : 0; i.style.setProperty('--p', `${i.value / 10}%`); } const t = on ? (d ? `${time(snd.currentTime)} / ${time(d)}` : `${w.loading}…`) : '', s = r.querySelector('small'); if (s.textContent !== t) s.textContent = t; } };
+for (const e of ['play', 'pause', 'timeupdate', 'loadedmetadata', 'ended', 'waiting']) snd.addEventListener(e, paint);
+export const paintEars = paint;
+const start = async k => { const x = songs.get(k); if (!x) return; if (song !== k) { song = k; tried = 0; snd.src = x.url; } paint(); await snd.play().catch(() => {}); };
+snd.addEventListener('error', async () => { const k = song, x = songs.get(k); if (!x) return; if (tried++) { song = null; paint(); tell(w.no); return; } const at = snd.currentTime, u = await fresh(x).catch(() => null); if (song !== k) return; if (!u) { song = null; paint(); tell(w.no); return; } x.url = u; snd.src = u; if (at) snd.addEventListener('loadedmetadata', () => { snd.currentTime = at; }, { once: true }); snd.play().catch(() => {}); });
+addEventListener('click', e => { const b = e.target.closest?.('[data-ear]'); if (!b) return; const k = b.closest('.ear').dataset.song; if (song === k && !snd.paused) snd.pause(); else start(k); });
+addEventListener('input', e => { const i = e.target; if (!i.closest?.('.ear')) return; i.held = true; i.style.setProperty('--p', `${i.value / 10}%`); });
+addEventListener('change', e => { const i = e.target, r = i.closest?.('.ear'); if (!r) return; i.held = false; const k = r.dataset.song, to = () => { snd.currentTime = i.value / 1000 * snd.duration; }, v = i.value; if (song === k && Number.isFinite(snd.duration)) return to(); start(k); snd.addEventListener('loadedmetadata', () => { snd.currentTime = v / 1000 * snd.duration; }, { once: true }); });
+
+/* ---------- small films and pictures load only when they are near the eye. Fourteen films at once is what choked the phone ---------- */
+const near = new IntersectionObserver(l => { for (const { target: m, isIntersecting: on } of l) { if (on && !m.getAttribute('src')) m.src = m.dataset.src; else if (!on && m.tagName === 'VIDEO' && m.getAttribute('src')) { m.removeAttribute('src'); m.load(); } } }, { rootMargin: '250px' });
+const look = el => { for (const m of el.matches?.('[data-src]') ? [el] : el.querySelectorAll?.('[data-src]') ?? []) near.observe(m); };
+new MutationObserver(l => { let ears = false; for (const x of l) for (const el of x.addedNodes) { look(el); ears ||= el.querySelector?.('.ear') || el.matches?.('.ear'); } if (ears) paint(); }).observe(document.documentElement, { childList: true, subtree: true });
+addEventListener('error', async e => { const m = e.target; if (!m.matches?.('img,video') || m.closest('.lens') || m.again || !/^https?:/.test(m.getAttribute('src') ?? '')) return; m.again = true; const u = await fresh({ url: m.getAttribute('src').split('#')[0] }).catch(() => null); if (u && m.isConnected) { const s = u + (m.tagName === 'VIDEO' ? '#t=0.1' : ''); if (m.dataset.src) m.dataset.src = s; m.src = s; } }, true);
+export const small = x => lookKind(x.type) === 'film' && !x.poster ? `<video data-src="${esc(x.url)}#t=0.1" muted playsinline preload="metadata" tabindex="-1"></video><i class="play" aria-hidden="true">${PLAY}</i>` : `<img src="${esc(x.poster ?? x.url)}" alt="" loading="lazy">${lookKind(x.type) === 'film' ? `<i class="play" aria-hidden="true">${PLAY}</i>` : ''}`;
+
+/* ---------- real files out of the page: to WhatsApp and to the phone's gallery through the phone's own menu, or to the downloads ---------- */
+const TYPE = { mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', zip: 'application/zip' }, had = new Map();
+const nameOf = x => `${String(x.name).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'file'}.${x.type}`;
+async function bring(x, step) { const k = bareUrl(x.url); if (had.has(k)) return new File([had.get(k)], nameOf(x), { type: TYPE[x.type] }); let r = await fetch(x.url).catch(() => null); if (!r?.ok) { const u = await fresh(x).catch(() => null); if (u) { x.url = u; r = await fetch(u).catch(() => null); } } if (!r?.ok) throw new Error('net');
+  const whole = Number(r.headers.get('content-length')) || 0, parts = []; let got = 0; for (const rd = r.body.getReader();;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; step(whole ? got / whole : .5); } const b = new Blob(parts, { type: TYPE[x.type] }); if (had.size > 24) had.delete(had.keys().next().value); had.set(k, b); return new File([b], nameOf(x), { type: TYPE[x.type] }); }
+const phone = matchMedia('(pointer:coarse)').matches;
+// step(percent), and step(null) when all is here and the phone wants one more press. Returns 'sent', 'saved', 'press' or 'no'.
+export async function giveFiles(list, step = () => {}) {
+  const part = list.map(() => 0), tick = () => step(Math.min(99, Math.round(part.reduce((a, b) => a + b, 0) / list.length * 100))), files = Array(list.length).fill(null), line = list.map((x, i) => [x, i]); tick();
+  await Promise.all([0, 1, 2].map(async () => { for (let y; (y = line.shift());) try { files[y[1]] = await bring(y[0], p => { part[y[1]] = p; tick(); }); part[y[1]] = 1; tick(); } catch { /* said below */ } }));
+  const lost = list.filter((_, i) => !files[i]), good = files.filter(Boolean); if (lost.length) tell(`${w.bad}: ${lost.map(x => x.name).join(', ')}`); if (!good.length) return 'no';
+  if (phone && navigator.canShare?.({ files: good })) try { await navigator.share({ files: good }); return 'sent'; } catch (e) { if (e.name === 'NotAllowedError') { step(null); return 'press'; } if (e.name === 'AbortError') return 'no'; }
+  for (const f of good) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); await wait(350); } if (!lost.length) tell(w.saved); return 'saved'; }

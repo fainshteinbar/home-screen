@@ -1,5 +1,5 @@
 // The studio app on the phone: notifications, and a copy of the page's own files so that it opens at once. No data of his is kept here.
-const SHELL = 'studio-v6193cd5bd', FILES = ['studio.html', 'studio.css', 'studio.js', 'style.css', 'source.js', 'config.js', 'fonts/noto-sans-hebrew-var-hebrew.woff2', 'fonts/dm-sans-latin-400.woff2', 'fonts/dm-sans-latin-600.woff2'];
+const SHELL = 'studio-vfd345954f', FILES = ['studio.html', 'studio.css', 'studio.js', 'view.js', 'view.css', 'style.css', 'source.js', 'config.js', 'fonts/noto-sans-hebrew-var-hebrew.woff2', 'fonts/dm-sans-latin-400.woff2', 'fonts/dm-sans-latin-600.woff2'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).catch(async e => { await caches.delete(SHELL); throw e; })); }); // all of one version, or none
 self.addEventListener('activate', e => e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then(all => Promise.all(all.filter(k => k.startsWith('studio-') && k !== SHELL).map(k => caches.delete(k))))])));
 const isStudio = u => new URL(u).pathname.endsWith('/studio.html');

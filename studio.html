@@ -19,7 +19,9 @@
 <link rel="preload" href="fonts/noto-sans-hebrew-var-hebrew.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://use.typekit.net" crossorigin>
 <link rel="modulepreload" href="source.js">
+<link rel="modulepreload" href="view.js">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="view.css">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body class="studio">
@@ -27,13 +29,14 @@
 <header id="bar"></header>
 <main id="main" tabindex="-1"><p class="wait" role="status">פותח את הסטודיו</p></main>
 <form id="dock" novalidate hidden>
+  <button type="button" id="down" aria-label="לסוף השיחה" hidden></button>
   <p id="about" hidden></p>
   <ul id="chips" hidden></ul>
   <div class="box">
     <button type="button" class="icon" id="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sr">לצרף תמונה, הקלטה, מסמך או סרטון</span></button>
-    <input id="bring" type="file" tabindex="-1" aria-hidden="true" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,.mov,.docx,.xlsx,.pptx,.txt,.md,audio/*,.ogg,.opus,.m4a,.mp3">
+    <input id="bring" type="file" tabindex="-1" aria-hidden="true" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,.mov,.docx,.xlsx,.pptx,.txt,.md,audio/*,.ogg,.opus,.m4a,.mp3,.wav,.aac">
     <label class="sr" for="msg">הודעה ל-Claude</label><textarea id="msg" rows="1" maxlength="4000" dir="auto"></textarea>
-    <button class="icon send" id="send" aria-label="לשלוח"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
+    <button type="button" class="icon send" id="halt" data-halt aria-label="לעצור" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 7.500h9v9h-9z"/></svg></button><button class="icon send" id="send" aria-label="לשלוח"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
   </div>
 </form>
 <aside id="pane" aria-label="העבודה בפרויקט" hidden></aside>
