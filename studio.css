@@ -219,3 +219,4 @@ html{min-block-size:var(--t,100dvh)}.studio.keys{position:fixed;inset-inline:0;i
 .wrap.talk>ul>li.waits{inline-size:min(100%,560px);max-inline-size:none}.waits .card .more,.waits .card .more>summary{border:0;padding:0;margin:0;background:none;border-radius:0}.waits .card .more>summary{justify-content:flex-start;gap:6px}.waits .card .dim{margin:0;font-size:.95rem;white-space:pre-line}.waits .card .acts .btn{padding-inline:10px;white-space:nowrap}
 .waits,.waits>details,.waits .card{grid-template-columns:minmax(0,1fr)}.waits>.card,.waits>details>.card{inline-size:100%}.waits .card .acts .btn:nth-child(2){flex-grow:1.4}
 @media(min-width:900px){.words>:is(p,ul,ol,h3,blockquote){max-inline-size:780px}}
+#sheet>.toast{inset-block:max(12px,env(safe-area-inset-top)) auto}
